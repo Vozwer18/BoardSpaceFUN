@@ -61,7 +61,9 @@ function header(game = false) {
       ? "<strong>" +
         icon("building-2") +
         city() +
-        "</strong>" +
+        '</strong><div id="voiceControls">' +
+        voice.headerButtons() +
+        "</div>" +
         btn(settings(), "options()") +
         btn(icon("door-open") + t("Exit game", "Thoát"), "home()")
       : '<label class="search">' +
@@ -193,6 +195,7 @@ function options() {
   );
 }
 function home() {
+  voice.leave();
   screenView = null;
   stopMatch();
   modal.close();
@@ -370,6 +373,7 @@ const money = (n) =>
   ["$", "₫", "✦", "¥"][map] +
   (n * [1, 25000, 5, 7][map]).toLocaleString("en-US");
 function menu() {
+  if (match || screenView === create) voice.leave();
   sfx.enable();
   screenView = menu;
   stopMatch();
@@ -380,8 +384,8 @@ function menu() {
     '<div class="menu">' +
     btn(icon("plus") + t("Create room", "Tạo phòng"), "create()") +
     btn(
-      icon("door-open") + t("Join room", "Vào phòng"),
-      "soon(t('Online','Trực tuyến'))",
+      icon("door-open") + t("Join voice room", "Vào phòng thoại"),
+      "voice.open()",
     ) +
     btn(icon("zap") + t("Quick match", "Chơi nhanh"), "start()") +
     '</div><div class="panel row stats">' +

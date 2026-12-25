@@ -1,0 +1,174 @@
+#voiceControls,
+.voiceActions,
+.voiceInvite,
+.voiceRoster > div,
+#voicePanel h1 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.48em;
+}
+.voiceIcon {
+  width: 1.27em;
+  height: 1.27em;
+  vertical-align: -0.27em;
+  flex: none;
+}
+#voiceControls .voiceOpen {
+  white-space: nowrap;
+}
+.voiceActions .voiceIcon {
+  margin-right: 0.4em;
+}
+.voiceOpen span {
+  margin: 0 0 0 0.38em;
+}
+.voiceOpen.connected {
+  color: #fff;
+  background: var(--green);
+}
+.voiceOpen.speaking {
+  box-shadow: 0 0 0 0.17em #93cf61;
+  background: #137231;
+}
+.voiceOpen small {
+  font-size: 0.88em;
+  background: #eaffbf;
+  color: #244925;
+  padding: 0.04em 0.42em;
+  border-radius: 1em;
+}
+.quickMic {
+  padding-inline: 0.48em;
+}
+#voiceControls .live,
+.voiceActions .live {
+  background: #ffdcd5;
+  color: #8c241d;
+  border-color: #b54937;
+}
+#voicePanel {
+  width: min(24rem, 94vw);
+  padding: 1.6rem;
+  border: 2px solid var(--green);
+  border-radius: 1.6em;
+}
+#voicePanel h1 {
+  font-size: 1.55em;
+  margin-bottom: 0.8em;
+}
+#voicePanel .close {
+  font-size: 1.45em;
+  top: 0.3em;
+  right: 0.4em;
+}
+#voiceForm {
+  display: grid;
+  gap: 0.7em;
+  text-align: left;
+}
+#voiceForm label {
+  font-size: 0.92em;
+}
+#voiceForm input {
+  display: block;
+  margin: 0.3em auto 0;
+}
+#voiceCode {
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.voiceHint {
+  font-size: 0.8em;
+  color: #465b3b;
+  line-height: 1.36;
+  font-weight: 700;
+  margin: 0.7em 0;
+}
+.voiceInvite {
+  justify-content: space-between;
+  background: #e6efd0;
+  border: 1px solid #cfdbb6;
+  border-radius: 0.8em;
+  padding: 0.6em 0.7em;
+}
+.voiceInvite strong {
+  letter-spacing: 0.065em;
+  color: #1d4f23;
+}
+.voiceInvite button {
+  font-size: 0.8em;
+  padding: 0.45em 0.55em;
+}
+.voiceRoster {
+  margin: 1em 0;
+}
+.voiceRoster > div {
+  font-size: 0.92em;
+  padding: 0.44em 0.45em;
+  border-bottom: 1px solid #dee2cf;
+  text-align: left;
+}
+.voiceAvatar {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 2.1em;
+  height: 2.1em;
+  color: #fff;
+  background: #39603d;
+  flex: none;
+}
+.voiceRoster .speaking .voiceAvatar {
+  background: #138137;
+  box-shadow: 0 0 0 0.2em #95db73;
+}
+.voiceRoster strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.voiceActions button {
+  flex: 1;
+  padding: 0.65em 0.35em;
+  font-size: 0.92em;
+}
+.voiceLeave {
+  color: #a13626;
+  font-size: 0.9em;
+  border: none;
+  margin-top: 0.75em;
+  background: none;
+}
+#voiceMessage:not(:empty) {
+  font-weight: 800;
+  font-size: 0.84em;
+  margin-top: 0.75em;
+  color: #7c3c14;
+}
+@media (max-width: 1050px) {
+  .voiceOpen span {
+    display: none;
+  }
+  header .voiceOpen {
+    padding-inline: 0.48em;
+  }
+  header:has(#voiceControls) {
+    gap: 1.2vw;
+  }
+}
+@media (max-width: 680px) {
+  #voiceControls {
+    gap: 1vw;
+  }
+  #voiceControls button {
+    font-size: 12px;
+  }
+  #voicePanel {
+    padding: 1.4rem 1rem;
+  }
+  #voicePanel h1 {
+    font-size: 1.4em;
+  }
+}
