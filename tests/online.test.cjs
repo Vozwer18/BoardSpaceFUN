@@ -14,7 +14,7 @@ const settings = {
   minutes: 30,
   wins: { line: true, triple: true, resort: true },
 };
-async function setup(t, options) {
+async function setup(t, options, initial = settings) {
   const server = createServer(options);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -49,7 +49,7 @@ async function setup(t, options) {
     send(msg);
     return { ws, next, send };
   }
-  const host = await open({ type: "create", settings, name: "An" });
+  const host = await open({ type: "create", settings: initial, name: "An" });
   const { code, token } = await host.next("welcome");
   await host.next("room");
   const guest = await open({ type: "join", code, name: "Hà <test>" });
@@ -167,5 +167,67 @@ test(
     assert.equal(lobby.self, lobby.host);
     const next = await waiting.next("state", (s) => s.rolling);
     assert.equal(next.players[next.turn].bot, true);
+  },
+);
+
+test(
+  "Sâm lobby toggles bots, validates stakes and restores only the player's own hand",
+  { timeout: 4000 },
+  async (t) => {
+    const config = { game: "sam", count: 5, stake: 50000, practice: true };
+    const { host, guest, open, code, token } = await setup(t, {}, config);
+    for (const change of [
+      { stake: 9 },
+      { stake: 50001 },
+      { stake: 10.5 },
+      { count: 6 },
+      { practice: false },
+    ]) {
+      const invalid = await open({
+        type: "create",
+        name: "Player",
+        settings: { ...config, ...change },
+      });
+      assert.equal(
+        (await invalid.next("closed")).code,
+        change.practice === false ? 4010 : 4000,
+      );
+    }
+    guest.send({ type: "bot", slot: 2 });
+    assert.equal((await guest.next("error")).reason, "invalid");
+    host.send({ type: "bot", slot: 2 });
+    await host.next("room", (r) => r.seats[2]?.bot);
+    host.send({ type: "bot", slot: 2 });
+    await host.next("room", (r) => !r.seats[2]);
+    for (let slot = 2; slot < 5; slot++) host.send({ type: "bot", slot });
+    guest.send({ type: "ready" });
+    await host.next("room", (r) => r.seats.every((p) => p) && r.seats[1].ready);
+    host.send({ type: "start" });
+    const data = await host.next("sam");
+    assert.equal(data.players.length, 5);
+    assert.equal(data.players[0].hand.length, 10);
+    assert.equal(data.players[1].hand, undefined);
+    const other = await guest.next("sam");
+    assert.equal(other.players[0].hand, undefined);
+    assert.equal(
+      new Set([...other.players[1].hand, ...data.players[0].hand]).size,
+      20,
+    );
+    const resumed = await open({ type: "resume", code, token });
+    const restored = await resumed.next("sam");
+    assert.deepEqual(restored.players[0].hand, data.players[0].hand);
+    if (!data.result) {
+      assert.equal(restored.players[1].hand, undefined);
+      resumed.send({ type: "answer", id: data.id, action: "declare" });
+      const next = await resumed.next("sam", (d) => d.phase === "play");
+      resumed.send({
+        type: "answer",
+        id: data.id,
+        serial: next.serial,
+        action: "play",
+        cards: [other.players[1].hand[0]],
+      });
+      assert.equal((await resumed.next("error")).reason, "invalid");
+    }
   },
 );

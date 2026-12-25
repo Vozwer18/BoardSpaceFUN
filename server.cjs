@@ -53,10 +53,11 @@ function serve(req, res) {
 }
 
 function createServer(options) {
-  const games = createRooms(options);
   const accounts = createAccounts(options?.mysqlUrl ?? process.env.MYSQL_URL);
+  const games = createRooms({ ...options, settle: accounts.settle });
   const server = http.createServer((req, res) => {
-    if (req.url.startsWith("/api/")) return accounts.request(req, res);
+    if (req.url.startsWith("/api/"))
+      return accounts.request(req, res, games.invitable);
     serve(req, res);
   });
   const rooms = new Map();
@@ -82,7 +83,7 @@ function createServer(options) {
         ws.alive = true;
       });
       ws.on("error", () => ws.terminate());
-      if (req.url === "/game") games.connect(ws);
+      if (req.url === "/game") games.connect(ws, () => accounts.identity(req));
       else connect(ws);
     });
   });

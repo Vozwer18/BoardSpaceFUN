@@ -9,6 +9,13 @@ const online = (() => {
     retry,
     attempt = 0;
   const errors = {
+    4010: L("Sign in to join a coin table", "Đăng nhập để vào bàn tính xu"),
+    4011: L("Already at a coin table", "Bạn đang có ghế tại một bàn tính xu"),
+    4012: L("Not enough coins for this stake", "Không đủ xu cho mức cược này"),
+    funds: L(
+      "A player no longer has the minimum balance",
+      "Có người chơi không còn đủ xu vào bàn",
+    ),
     4000: L("Invalid room details", "Thông tin phòng không hợp lệ"),
     4004: L("Room closed or seat expired", "Phòng đã đóng hoặc ghế đã hết hạn"),
     4005: L("Match already in progress", "Ván đấu đã bắt đầu"),
@@ -70,6 +77,7 @@ const online = (() => {
   }
   function leave() {
     if (!socket && !auth && !room) return;
+    sam.clear();
     clearTimeout(retry);
     attempt = 0;
     send("leave");
@@ -86,8 +94,9 @@ const online = (() => {
     modal.close();
   }
   function fail(reason) {
+    const back = sam.active ? sam.menu : menu;
     leave();
-    menu();
+    back();
     notice((errors[reason] || errors.offline)());
   }
   function connect(msg) {
@@ -115,9 +124,14 @@ const online = (() => {
           break;
         case "room":
           room = data;
-          apply(room.settings);
+          sam.active = room.settings.game === "sam";
+          if (!sam.active) apply(room.settings);
           if (!room.playing) lobby();
           else if (match?.remote) status();
+          else if (sam.active) sam.sync(room);
+          break;
+        case "sam":
+          sam.update(data, room);
           break;
         case "state":
           update(data);
@@ -162,7 +176,7 @@ const online = (() => {
       );
     };
   }
-  function enter(code = null) {
+  function enter(code = null, config = null) {
     const create = code === null;
     pop(
       create
@@ -173,22 +187,24 @@ const online = (() => {
         '<input name="nickname" required maxlength="20" autocomplete="nickname" value="' +
         clean(user.trim() || t("Guest", "Khách")) +
         '"></label>' +
-        (create
-          ? "<p>" +
-            maps()[map] +
-            " · " +
-            count +
-            t(" seats · ", " ghế · ") +
-            teamLabel(teamSize) +
-            " · " +
-            minutes +
-            t(" min", " phút") +
-            "</p>"
-          : "<label>" +
-            t("Room code", "Mã phòng") +
-            '<input required name="code" maxlength="11" placeholder="ABCD-2345" autocomplete="off" value="' +
-            clean(code) +
-            '"></label>') +
+        (config
+          ? "<p>" + sam.summary(config) + "</p>"
+          : create
+            ? "<p>" +
+              maps()[map] +
+              " · " +
+              count +
+              t(" seats · ", " ghế · ") +
+              teamLabel(teamSize) +
+              " · " +
+              minutes +
+              t(" min", " phút") +
+              "</p>"
+            : "<label>" +
+              t("Room code", "Mã phòng") +
+              '<input required name="code" maxlength="11" placeholder="ABCD-2345" autocomplete="off" value="' +
+              clean(code) +
+              '"></label>') +
         '<button class="green">' +
         (create ? t("Create room", "Tạo phòng") : t("Join room", "Vào phòng")) +
         "</button></form>",
@@ -219,7 +235,7 @@ const online = (() => {
         pic: pic < 0 ? mascot : pic,
         mascot,
         code: id,
-        settings: settings(),
+        settings: config || settings(),
       });
     };
   }
@@ -244,9 +260,12 @@ const online = (() => {
       stopMatch();
       modal.close();
     }
+    sam.clear();
+    const { teamSize, count } = room.settings;
+    const isSam = (sam.active = room.settings.game === "sam");
     screenView = lobby;
     header(true);
-    main.className = "world";
+    main.className = isSam ? "samWorld" : "world";
     const host = room.host === room.self,
       me = room.seats[room.self];
     const groups = new Set();
@@ -298,7 +317,7 @@ const online = (() => {
                       ? t("Ready", "Sẵn sàng")
                       : t("Waiting", "Đang chờ")) +
               "</small>" +
-              (you
+              (you && !isSam
                 ? btn(
                     face(p.mascot) + t("Mascot", "Linh vật"),
                     "selectMascot()",
@@ -316,23 +335,22 @@ const online = (() => {
       .join("");
     main.innerHTML =
       '<section class="panel netPanel"><div class="netSummary"><div><strong>' +
-      maps()[map] +
+      (isSam ? "Sâm lốc" : maps()[map]) +
       "</strong><small>" +
       room.seats.filter(Boolean).length +
       "/" +
       count +
       t(" players · ", " người · ") +
-      teamLabel(teamSize) +
-      " · " +
-      minutes +
-      t(" min", " phút") +
+      (isSam
+        ? sam.summary(room.settings)
+        : teamLabel(teamSize) + " · " + minutes + t(" min", " phút")) +
       "</small></div>" +
       btn(
         "<span>" + t("Room ", "Phòng ") + code + "</span>" + icon("copy"),
         "online.copy()",
         "roomCode",
       ) +
-      btn(icon("share-2") + t("Invite", "Mời bạn"), "online.copy()", "green") +
+      btn(icon("share-2") + t("Invite", "Mời bạn"), "social.open()", "green") +
       "</div>" +
       '<div class="netSeats size' +
       count +
@@ -340,10 +358,10 @@ const online = (() => {
       slots +
       "</div>" +
       '<div class="netFooter">' +
-      btn(t("Leave", "Rời phòng"), "menu()") +
+      btn(t("Leave", "Rời phòng"), isSam ? "sam.menu()" : "menu()") +
       btn(
         icon("settings") + t("Game settings", "Luật phòng"),
-        "online.rules()",
+        isSam ? "sam.rules()" : "online.rules()",
       ) +
       (host
         ? '<button class="green startOnline" onclick="online.start()" ' +
@@ -494,7 +512,7 @@ const online = (() => {
     if (g.rolling && !wasRolling) g.awaitDice();
   }
   function exit() {
-    if (!room?.playing || match?.done) return home();
+    if (!room?.playing || match?.done || sam.done) return home();
     pop(
       t("Leave match?", "Rời ván chơi?"),
       "<p>" +
@@ -539,6 +557,11 @@ const online = (() => {
   });
   return {
     enter,
+    notice,
+    play: (fields) => send("answer", fields),
+    get code() {
+      return room?.code;
+    },
     leave,
     exit,
     copy,
@@ -547,7 +570,7 @@ const online = (() => {
     save,
     rules: showRules,
     get active() {
-      return !!room;
+      return !!room || !!socket || !!auth;
     },
     get host() {
       return room?.host === room?.self;

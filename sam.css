@@ -1,0 +1,627 @@
+.coinLine,
+.samPurse,
+.friendRow,
+.friendSearch,
+.samChoice,
+.samBets,
+.samActions,
+.samSelf,
+.samBacks,
+.samHand,
+.samPile,
+.samTop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55em;
+}
+.coin {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 50%;
+  color: #ad5e00;
+  background: linear-gradient(#fff088, #ffb21c);
+  border: 2px solid #ec9c15;
+  box-shadow:
+    0 2px #a35b0d,
+    inset 0 0 0 2px #ffe672;
+}
+.friendRow {
+  padding: 0.6em 0;
+  text-align: left;
+  border-bottom: 1px solid #d4daba;
+  overflow-wrap: anywhere;
+}
+.friendRow div {
+  flex: 1;
+  min-width: 0;
+}
+.friendRow .avatar {
+  width: 2.5em;
+  height: 2.5em;
+  flex: none;
+}
+.friendRow small {
+  display: block;
+  color: #56704c;
+}
+.friendRow button,
+.friendSearch button {
+  font-size: 0.86em;
+  white-space: nowrap;
+}
+.friendSearch {
+  margin: 1em 0;
+  width: min(76vw, 24em);
+}
+#friendNote {
+  margin-top: 0.75em;
+}
+#quickInvite {
+  position: fixed;
+  right: 1em;
+  bottom: 1em;
+  z-index: 100;
+  border: 2px solid #c29036;
+  border-radius: 1em;
+  padding: 1em;
+  background: var(--cream);
+  box-shadow: 0 4px 18px #0018;
+  max-width: 92vw;
+}
+#friendPanel button {
+  width: auto;
+  padding: 0.45em 1em;
+}
+.samWorld,
+.samCover,
+.samWelcome {
+  background-color: #075338;
+  background-image:
+    repeating-linear-gradient(45deg, #ffffff04 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(-45deg, #ffffff05 0 1px, transparent 1px 4px),
+    radial-gradient(ellipse at 50% 30%, #18925c, #064830 74%, #032a20);
+}
+.samWorld {
+  display: grid;
+  place-items: center;
+  min-height: calc(100dvh - max(64px, 5.5vw));
+  padding: 1rem;
+  text-align: center;
+}
+.samCover {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  container-type: inline-size;
+}
+.samFan {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  --cw: 29cqw;
+  transform: translateY(9%);
+}
+.samFan .playingCard {
+  transform-origin: 50% 110%;
+  margin-inline: calc(var(--cw) * -0.098);
+}
+.samFan .playingCard:nth-child(1) {
+  transform: rotate(-23deg);
+}
+.samFan .playingCard:nth-child(2) {
+  transform: rotate(-8deg) translateY(-10%);
+}
+.samFan .playingCard:nth-child(3) {
+  transform: rotate(8deg) translateY(-10%);
+}
+.samFan .playingCard:nth-child(4) {
+  transform: rotate(23deg);
+}
+.samSetup {
+  display: grid;
+  grid-template-columns: 0.9fr 1fr;
+  max-width: 52em;
+  width: 95%;
+  padding: 0.65em;
+  gap: 0.8em;
+  border: 2px solid #f2c26e;
+  box-shadow: 0 20px 40px #00291988;
+}
+.samWelcome {
+  border-radius: 0.7em;
+  padding: 2em 1em;
+  color: #fffbea;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1em;
+  overflow: hidden;
+}
+.samWelcome h1 {
+  color: #ffdd89;
+  margin: 0;
+  font-size: 3em;
+  letter-spacing: -0.04em;
+}
+.samWelcome .samFan {
+  --cw: min(7.5vw, 5.6rem);
+  margin-bottom: 1em;
+}
+#samCreate {
+  display: grid;
+  text-align: left;
+  align-content: center;
+  padding: 1.2em;
+  gap: 0.8em;
+}
+#samCreate h2 {
+  margin: 0;
+  justify-content: center;
+}
+#samCreate input[type="number"] {
+  margin-top: 0.4em;
+}
+#samCreate small {
+  color: #4b663e;
+}
+.samChoice label,
+.samBets button {
+  flex: 1;
+  text-align: center;
+  position: relative;
+}
+.samBets button {
+  font-size: 0.82em;
+  padding: 0.4em;
+}
+.samChoice input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  cursor: pointer;
+}
+.samChoice span {
+  display: block;
+  border: 2px solid;
+  border-radius: 0.7em;
+  padding: 0.7em 0.15em;
+}
+.samChoice input:checked + span {
+  background: #105129;
+  color: white;
+  border-color: #0a4020;
+}
+.samChoice input:focus-visible + span {
+  outline: 3px solid orange;
+}
+.practiceCheck {
+  font-size: 0.86em;
+  cursor: pointer;
+}
+.practiceCheck input {
+  width: 1.2em;
+  height: 1.2em;
+  vertical-align: middle;
+}
+.samRules {
+  width: min(74vw, 34rem);
+  text-align: left;
+}
+.samPlaying {
+  grid-template-rows: auto 1fr auto;
+  gap: 0.4rem;
+  padding: 0.65rem;
+  overflow: hidden;
+  color: white;
+  background-color: #053925;
+  background-image: radial-gradient(ellipse, #067445, #02281e);
+  --cw: min(8.8vw, 12.4vh, 6.8rem);
+}
+.samTop {
+  width: min(94vw, 70em);
+  justify-content: space-between;
+  color: #ffeaad;
+}
+.samTop button {
+  font-size: 0.85em;
+  border: 1px solid #ffdd88;
+  background: #04432d;
+  color: #fff2c0;
+}
+.felt {
+  width: min(94vw, 71em);
+  height: 100%;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  border-radius: 26% / 43%;
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  justify-items: center;
+  align-items: center;
+  padding: 1em 0 1.3em;
+  gap: 0.7em;
+  border: 0.45em solid #7c441e;
+  outline: 2px solid #cea05c;
+  background:
+    repeating-linear-gradient(45deg, #ffffff04 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse, #239962, #087646 55%, #03442f);
+  box-shadow:
+    0 8px #381b0a,
+    0 22px 32px #001c14,
+    inset 0 0 0 3px #e1b869,
+    inset 0 0 24px 9px #002c1b90;
+}
+.felt:before {
+  content: "";
+  position: absolute;
+  inset: 1em;
+  border: 1px solid #ffd77955;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.opponents {
+  display: flex;
+  justify-content: center;
+  width: 82%;
+  gap: 9vw;
+}
+.samOpponent {
+  min-width: 0;
+  width: min(12em, 24vw);
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  justify-items: center;
+  gap: 0.15em;
+}
+.samOpponent strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9em;
+}
+.samOpponent .avatar,
+.samSelf .avatar {
+  width: clamp(2.2em, 6vh, 4em);
+  height: auto;
+  aspect-ratio: 1;
+  border: 2px solid #ffe3a0;
+}
+.samOpponent small {
+  color: #ffe6a2;
+}
+.onTurn .avatar {
+  box-shadow:
+    0 0 0 3px #f8bc25,
+    0 0 18px 4px #ffe679;
+}
+.onTurn strong {
+  color: #ffeb8c;
+}
+.samBacks {
+  gap: 0;
+  margin-top: 0.4em;
+  --back: min(3vw, 5vh);
+}
+.samBacks span {
+  width: var(--back);
+  aspect-ratio: 0.71;
+  background:
+    repeating-linear-gradient(45deg, #ffed89 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(-45deg, #ffe48d 0 1px, transparent 1px 5px),
+    #efaa0b;
+  border: 1.5px solid #fff0a6;
+  border-radius: 12%;
+  box-shadow:
+    0 1px 3px #001b15,
+    inset 0 0 0 2px #e59a00;
+  transform: rotate(calc(4deg * var(--j)));
+  transform-origin: center 135%;
+}
+.samBacks span + span {
+  margin-left: calc(var(--back) * -0.84);
+}
+.samCenter {
+  display: grid;
+  gap: 0.55em;
+  min-height: calc(var(--cw) * 1.45);
+  align-content: center;
+  position: relative;
+}
+.feltMark {
+  font-size: 2.4em;
+  font-weight: 1000;
+  color: #ddffc842;
+  text-shadow: 0 1px #03622a25;
+  letter-spacing: 0.04em;
+}
+.samSelf {
+  position: relative;
+  background: #003923ce;
+  padding: 0.25em 0.65em;
+  border: 1px solid #b3d49a;
+  border-radius: 2em;
+  margin: 0.28em 0 0.65em;
+  font-size: 0.93em;
+}
+.samSelf .avatar {
+  width: 1.8em;
+}
+#samTime {
+  color: #ffde7c;
+  font-variant-numeric: tabular-nums;
+}
+.samHand,
+.samPile {
+  gap: 0;
+}
+.samPile {
+  --cw: min(6.4vw, 10vh, 4.9rem);
+  animation: layCards 0.25s ease-out;
+}
+.playingCard {
+  flex: none;
+  display: block;
+  position: relative;
+  background: linear-gradient(120deg, #fff 55%, #f3f4fa);
+  color: #142032;
+  border-radius: calc(0.09 * var(--cw));
+  box-shadow:
+    0 0.12em 0.25em #001b1955,
+    0 0 0 1px #0002;
+  width: var(--cw);
+  height: calc(var(--cw) * 1.4);
+  font:
+    bold calc(0.245 * var(--cw))/0.95 Arial,
+    sans-serif;
+  padding: 0;
+  border: 0;
+  text-align: center;
+  letter-spacing: -0.045em;
+}
+.playingCard.red {
+  color: #d22837;
+}
+.playingCard span {
+  position: absolute;
+  top: 6%;
+  left: 6%;
+}
+.playingCard span:last-child {
+  left: auto;
+  right: 6%;
+  top: auto;
+  bottom: 6%;
+  transform: rotate(180deg);
+}
+.playingCard em {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  font: normal 2.5em/1 Georgia;
+}
+.playingCard:not([data-card]) {
+  pointer-events: none;
+}
+.playingCard[aria-pressed="true"] {
+  transform: translateY(-19%);
+  box-shadow:
+    0 0 0 3px #ffcf43,
+    0 0.4em 0.6em #002b2080;
+}
+.samHand .playingCard + .playingCard {
+  margin-left: calc(-0.22 * var(--cw));
+}
+.samPile .playingCard + .playingCard {
+  margin-left: calc(-0.35 * var(--cw));
+}
+.samActions {
+  margin-top: 0.5em;
+  position: relative;
+  min-height: 2.7em;
+}
+.samActions button {
+  min-width: 7.5em;
+  box-shadow: 0 3px #002b1a;
+}
+.samGold {
+  background: linear-gradient(#ffe897, #ffb821);
+  border: 2px solid #fce6a7;
+  color: #532905;
+}
+.samGold:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+.samReport {
+  width: min(90vw, 34em);
+  padding: 1.4em;
+}
+.samReport h1 {
+  margin: 0.3em 0;
+}
+.samReceipt {
+  font-size: 0.86em;
+  padding: 1em 0;
+}
+.negative {
+  color: #b12a30;
+}
+@keyframes layCards {
+  from {
+    opacity: 0;
+    transform: translateY(-1em) rotate(-7deg);
+  }
+}
+@media (max-width: 680px) {
+  .samWorld {
+    min-height: calc(100dvh - 90px);
+    padding: 0.7em;
+  }
+  .samSetup {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .samWelcome {
+    padding: 1em;
+    gap: 0.6em;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+  }
+  .samWelcome .samFan {
+    --cw: 10vw;
+    grid-row: span 2;
+    margin: 0;
+  }
+  .samWelcome h1 {
+    font-size: 1.85em;
+  }
+  #samCreate {
+    padding: 0.7em;
+  }
+  .samPlaying {
+    --cw: min(14vw, 11vh);
+    min-height: calc(100dvh - 108px);
+  }
+  .felt {
+    border-radius: 18% / 14%;
+    padding: 1.8em 0;
+    gap: 1.2em;
+  }
+  .opponents {
+    width: 92%;
+    gap: 12vw;
+  }
+  .samOpponent {
+    width: 30vw;
+    font-size: 0.9em;
+  }
+
+  .samHand .playingCard + .playingCard {
+    margin-left: calc(-0.42 * var(--cw));
+  }
+  .samSelf {
+    font-size: 0.8em;
+    max-width: 94%;
+    overflow-wrap: anywhere;
+  }
+  .samActions button {
+    min-width: 0;
+  }
+  .samHand .playingCard {
+    font-size: calc(0.29 * var(--cw));
+  }
+  .samReport .friendRow {
+    font-size: 0.94em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .samPile {
+    animation: none;
+  }
+  .playingCard {
+    transition: none;
+  }
+}
+.samWelcome button,
+.samActions button:not(.samGold) {
+  color: #07492b;
+}
+.playingCard {
+  transition:
+    transform 0.14s,
+    box-shadow 0.14s;
+}
+
+.samOpponent.west,
+.samOpponent.east {
+  position: absolute;
+  top: 44%;
+  transform: translateY(-50%);
+  width: 19%;
+  padding: 0.55em 0.15em;
+  background: #013a2a66;
+  border-radius: 1.2em;
+}
+.west {
+  left: 3%;
+}
+.east {
+  right: 3%;
+}
+
+.samCenter {
+  max-width: 54%;
+}
+
+@media (max-width: 680px) {
+  .samOpponent.west,
+  .samOpponent.east {
+    width: 21%;
+  }
+  .samBacks {
+    --back: 5.2vw;
+  }
+  .west .samBacks,
+  .east .samBacks {
+    --back: 3.9vw;
+  }
+  .samPile {
+    --cw: 10.8vw;
+    flex-wrap: wrap;
+    row-gap: 0.3em;
+    max-width: 49vw;
+    padding-left: 2vw;
+  }
+  .samPile .playingCard + .playingCard {
+    margin-left: calc(-0.45 * var(--cw));
+  }
+  .feltMark {
+    font-size: 1.65em;
+  }
+}
+
+.samHand .playingCard:not(:last-child) span:last-child,
+.samPile .playingCard:not(:last-child) span:last-child {
+  visibility: hidden;
+}
+@media (min-width: 901px) {
+  article .grid:has(.tile:nth-child(5)) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  article section .grid:has(.tile:nth-child(5)) .cover {
+    height: 7.2vw;
+  }
+}
+@media (max-height: 720px) and (min-width: 681px),
+  (min-aspect-ratio: 5/3) and (min-width: 681px) {
+  .samPlaying {
+    --cw: min(8.8vw, 11.5vh);
+    font-size: min(1rem, 2.35vh);
+    padding: 5px;
+    gap: 3px;
+  }
+  .felt {
+    gap: 0.35em;
+    padding: 0.65em 0 1em;
+  }
+  .samOpponent .avatar {
+    width: 2.2em;
+  }
+  .samBacks {
+    --back: 4.4vh;
+  }
+}
+.coinLine {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 901px) {
+  .box .coinLine:has([data-wallet]) {
+    font-size: 1.08em;
+    gap: 0.35em;
+  }
+}

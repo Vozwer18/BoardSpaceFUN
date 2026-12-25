@@ -60,6 +60,10 @@ async function transaction(pool, run) {
 
 function createAccounts(url) {
   const pool = accountPool(url);
+  const { service, identity, settle } = require("./community.cjs").community(
+    pool,
+    transaction,
+  );
   const attempts = new Map();
   let resetAt = 0,
     deriving = 0;
@@ -73,7 +77,7 @@ function createAccounts(url) {
     attempts.set(ip, count);
     return count > 60 || deriving >= 6;
   }
-  async function request(req, res) {
+  async function request(req, res, invitable) {
     const reply = (status, body) =>
       res
         .writeHead(status, {
@@ -102,6 +106,8 @@ function createAccounts(url) {
       if (route === "session" && req.method === "GET" && !token)
         return reply(200, null);
       if (!pool) return reply(503, { error: "unavailable" });
+      if (route === "social" && req.method === "GET")
+        return await service(req, route, null, reply, invitable);
       if (route === "session" && req.method === "GET") {
         const [rows] = await pool.execute(
           "SELECT " +
@@ -115,7 +121,15 @@ function createAccounts(url) {
       }
       if (
         req.method !== "POST" ||
-        !["register", "login", "logout", "profile"].includes(route)
+        ![
+          "register",
+          "login",
+          "logout",
+          "profile",
+          "gift",
+          "friend",
+          "invite",
+        ].includes(route)
       )
         return reply(404, { error: "route" });
       if (
@@ -135,6 +149,11 @@ function createAccounts(url) {
         data = JSON.parse(raw);
       } catch {
         return reply(400, { error: "invalid" });
+      }
+      if (["gift", "friend", "invite"].includes(route)) {
+        if (route !== "gift" && limited(req))
+          return reply(429, { error: "busy" });
+        return await service(req, route, data, reply, invitable);
       }
       if (route === "logout") {
         if (token)
@@ -230,6 +249,9 @@ function createAccounts(url) {
           "INSERT INTO account_sessions(token_hash,player_id,expires_at) VALUES(?,?,NOW()+INTERVAL 7 DAY)",
           [digest(next), account.id],
         );
+        await db.execute("INSERT IGNORE INTO wallets(player_id) VALUES(?)", [
+          account.id,
+        ]);
         const { id, username: handle, name, avatar } = account;
         return { id, username: handle, name, avatar };
       });
@@ -241,6 +263,6 @@ function createAccounts(url) {
       return reply(503, { error: "unavailable" });
     }
   }
-  return { request, close: () => pool?.end() };
+  return { request, identity, settle, close: () => pool?.end() };
 }
 module.exports = { createAccounts };

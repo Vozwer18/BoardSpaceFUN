@@ -58,8 +58,7 @@ function header(game = false) {
     ) +
     (game
       ? "<strong>" +
-        icon("building-2") +
-        city() +
+        (sam.active ? icon("spade") + "Sâm lốc" : icon("building-2") + city()) +
         '</strong><div id="voiceControls">' +
         voice.headerButtons() +
         "</div>" +
@@ -121,7 +120,14 @@ function catalog(query = "") {
       .replace(/[\u0300-\u036f]/g, "")
       .replaceAll("đ", "d");
   ["chess-pawn", "spade", "dices", "puzzle"].forEach((n, k) => {
-    let cards = "";
+    let cards =
+      k === 1 && norm("Sâm lốc Sam Loc").includes(norm(query.trim()))
+        ? btn(
+            sam.cover() + "<small>Online</small>Sâm lốc",
+            "sam.menu()",
+            "tile live",
+          )
+        : "";
     for (let i = k * 4; i < k * 4 + 4; i++)
       if (norm(games[i] + " " + names[i]).includes(norm(query.trim())))
         cards += btn(
@@ -201,6 +207,7 @@ function options() {
 }
 function home() {
   online.leave();
+  sam.clear();
   voice.leave();
   screenView = null;
   stopMatch();
@@ -231,18 +238,13 @@ function home() {
         '"><button>' +
         t("Continue as guest", "Chơi với tên này") +
         "</button></form>") +
-    '</div><div class="box"><h2>🎁 ' +
-    t("Invite friends", "Mời bạn bè") +
-    "</h2><p>" +
-    t(
-      "Share BoardSpaceFUN! with your friends.",
-      "Chia sẻ BoardSpaceFUN! với bạn bè.",
-    ) +
-    "</p>" +
-    btn("FUN-8K2P " + icon("copy"), "copyLink(this,true)") +
+    '</div><div class="box">' +
+    social.wallet() +
     btn(
-      icon("share-2") + t("Share invite link", "Chia sẻ liên kết"),
-      "copyLink(this,false)",
+      icon("users-round") +
+        t("Friends", "Bạn bè") +
+        "<span data-requests></span>",
+      "social.open()",
       "soft",
     ) +
     "</div><footer>" +
@@ -251,17 +253,9 @@ function home() {
     '</footer></aside><article></article><aside class="social"><h2>' +
     icon("users-round") +
     t("Friends", "Bạn bè") +
-    '</h2><div class="illustration">' +
-    icon("users-round") +
+    '</h2><div id="friendPanel">' +
+    social.panel() +
     "</div>" +
-    (user
-      ? t("Coming soon", "Sắp ra mắt")
-      : t(
-          "Login to connect with<br> your friends",
-          "Đăng nhập để kết nối<br> với bạn bè",
-        ) +
-        "<br>" +
-        btn(loginText(), "login()", "green")) +
     "<hr><h2>" +
     icon("messages-square") +
     t("Chat", "Trò chuyện") +
@@ -274,19 +268,6 @@ function home() {
     ) +
     "</aside>";
   catalog();
-}
-async function copyLink(el, code) {
-  let value = code
-    ? "FUN-8K2P"
-    : location.href.split("?")[0] + "?invite=FUN-8K2P";
-  try {
-    await navigator.clipboard.writeText(value);
-    let old = el.innerHTML;
-    el.innerHTML = "✓ " + t("Copied", "Đã chép");
-    setTimeout(() => (el.innerHTML = old), 1500);
-  } catch {
-    prompt("Copy", value);
-  }
 }
 let account = null;
 async function accountRequest(action, data) {
@@ -331,9 +312,10 @@ function accountError(error) {
 }
 function setAccount(value) {
   account = value;
+  social.reset();
   user = account?.name ?? db.player ?? "";
   pic = account?.avatar ?? Number(db.pic || -1);
-  if (!screenView && !match && !modal.open) home();
+  if (!online.active && !screenView && !match && !modal.open) home();
 }
 window.addEventListener?.("load", async () => {
   try {
@@ -501,6 +483,7 @@ const maps = () =>
 const money = (n) => currency(n, map);
 function menu() {
   online.leave();
+  sam.clear();
   if (match || screenView === create) voice.leave();
   sfx.enable();
   screenView = menu;

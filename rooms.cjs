@@ -1,6 +1,8 @@
 const { randomBytes, randomInt } = require("node:crypto");
 const { durations } = require("./game-data.js");
 const { createMatch } = require("./room-engine.cjs");
+const { createSam } = require("./sam-engine.cjs");
+const { minimum } = require("./sam-rules.js");
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const inRange = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
 const badge = (n) => (inRange(n, 0, 15) ? n : 7);
@@ -14,6 +16,17 @@ const botNames = [
 ];
 
 function options(s) {
+  if (s?.game === "sam") {
+    const { count, stake } = s;
+    if (![4, 5].includes(count) || !inRange(stake, 10, 50000)) return null;
+    return {
+      game: "sam",
+      count,
+      stake,
+      teamSize: 1,
+      practice: s.practice === true,
+    };
+  }
   if (
     !s ||
     ![4, 5, 6].includes(s.count) ||
@@ -47,8 +60,37 @@ function send(ws, msg) {
   if (ws.bufferedAmount > 512 * 1024) return ws.terminate();
   ws.send(JSON.stringify(msg));
 }
-function createRooms({ graceMs = 90000 } = {}) {
+function createRooms({ graceMs = 90000, settle } = {}) {
   const rooms = new Map();
+  const reserved = new Set();
+  function invitable(id, code) {
+    const room = rooms.get(code);
+    if (
+      room &&
+      !room.game &&
+      room.seats.includes(null) &&
+      room.seats.some((q) => q?.ws && q.playerId === id)
+    )
+      return room.settings;
+  }
+  function paid(room) {
+    return room.settings.game === "sam" && !room.settings.practice;
+  }
+  function release(room, p) {
+    if (paid(room) && p.playerId) reserved.delete(p.playerId);
+  }
+  async function finishSam(room, summary) {
+    await settle(summary);
+    for (const change of summary.players) {
+      const p = room.seats[change.i];
+      if (!change.id) continue;
+      if (p.bot) {
+        reserved.delete(change.id);
+        room.seats[change.i] = null;
+      } else p.balance += change.delta;
+    }
+    if (!room.seats.some((q) => q && !q.bot)) rooms.delete(room.code);
+  }
   function find(room, token) {
     return (
       typeof token === "string" && room?.seats.find((p) => p?.token === token)
@@ -88,13 +130,20 @@ function createRooms({ graceMs = 90000 } = {}) {
     const i = room.seats.indexOf(p);
     if (i < 0) return;
     p.audio?.close(4004);
+    if (paid(room) && room.game && !room.game.done) {
+      room.seats[i] = { ...p, ws: null, bot: true };
+      room.game.replace(i);
+      if (p === room.host) room.host = room.seats.find((q) => q && !q.bot);
+      return lobby(room);
+    }
+    release(room, p);
     room.seats[i] = null;
     if (!room.seats.some((q) => q && !q.bot)) {
       room.game?.stop();
       rooms.delete(room.code);
       return;
     }
-    if (room.game) {
+    if (room.game && !paid(room)) {
       room.seats[i] = {
         bot: true,
         name: p.name,
@@ -109,7 +158,9 @@ function createRooms({ graceMs = 90000 } = {}) {
         room.seats.find((q) => q?.ws) || room.seats.find((q) => q && !q.bot);
     lobby(room);
   }
-  function connect(ws) {
+  function connect(ws, authenticate) {
+    let identity,
+      authenticating = false;
     let room, p;
     const handshake = setTimeout(() => ws.close(4000), 10000);
     let period = Date.now(),
@@ -119,7 +170,8 @@ function createRooms({ graceMs = 90000 } = {}) {
       if (msg.type === "resume") {
         room = rooms.get(msg.code);
         p = find(room, msg.token);
-        if (!p) return ws.close(4004);
+        if (!p || p.bot || (p.playerId && identity?.id !== p.playerId))
+          return ws.close(4004);
         clearTimeout(p.timer);
         p.ws?.close(4009);
         p.audio?.close(4004);
@@ -149,12 +201,29 @@ function createRooms({ graceMs = 90000 } = {}) {
         } else return ws.close(4000);
         const i = room.seats.indexOf(null);
         if (i < 0) return ws.close(4006);
+        if (paid(room)) {
+          const rejectCode = !identity
+            ? 4010
+            : reserved.has(identity.id)
+              ? 4011
+              : Number(identity.balance) <
+                  minimum(room.settings.count, room.settings.stake)
+                ? 4012
+                : 0;
+          if (rejectCode) {
+            if (!room.host) rooms.delete(room.code);
+            return ws.close(rejectCode);
+          }
+          reserved.add(identity.id);
+        }
         let unique = name,
           num = 2;
         while (room.seats.some((q) => q?.name === unique))
           unique = name + " " + num++;
         p = {
           name: unique,
+          playerId: identity?.id,
+          balance: Number(identity?.balance),
           token: randomBytes(24).toString("hex"),
           bot: false,
           mascot: badge(msg.mascot),
@@ -168,7 +237,7 @@ function createRooms({ graceMs = 90000 } = {}) {
       p.ws = ws;
       send(ws, { type: "welcome", code: room.code, token: p.token });
       lobby(room);
-      if (room.game) send(ws, room.game.snapshot());
+      if (room.game) send(ws, room.game.snapshot(room.seats.indexOf(p)));
     }
     function reset() {
       room.game?.stop();
@@ -236,7 +305,8 @@ function createRooms({ graceMs = 90000 } = {}) {
           break;
         }
         case "rules": {
-          if (!host) return reject("invalid");
+          if (!host || settings.game === "sam" || msg.settings?.game === "sam")
+            return reject("invalid");
           const next = options(msg.settings);
           if (
             !next ||
@@ -259,12 +329,30 @@ function createRooms({ graceMs = 90000 } = {}) {
             if (q) groups.add(Math.floor(j / settings.teamSize));
           });
           if (groups.size < 2) return reject("teams");
-          room.game = createMatch(
-            settings,
-            seats,
-            (msg) => broadcast(room, msg),
-            interrupted,
-          );
+          if (
+            paid(room) &&
+            seats.some(
+              (q) =>
+                q &&
+                !q.bot &&
+                q.balance < minimum(settings.count, settings.stake),
+            )
+          )
+            return reject("funds");
+          room.game =
+            settings.game === "sam"
+              ? createSam(
+                  settings,
+                  seats,
+                  (index, msg) => send(seats[index]?.ws, msg),
+                  (summary) => finishSam(room, summary),
+                )
+              : createMatch(
+                  settings,
+                  seats,
+                  (msg) => broadcast(room, msg),
+                  interrupted,
+                );
           lobby(room);
           room.game.start();
           return;
@@ -274,7 +362,7 @@ function createRooms({ graceMs = 90000 } = {}) {
       }
       lobby(room);
     }
-    ws.on("message", (data, binary) => {
+    ws.on("message", async (data, binary) => {
       if (ws.readyState !== 1) return;
       if (Date.now() - period >= 1000) {
         period = Date.now();
@@ -289,6 +377,12 @@ function createRooms({ graceMs = 90000 } = {}) {
       }
       if (typeof msg?.type !== "string") return ws.close(4000);
       try {
+        if (!p && authenticate) {
+          if (authenticating) return ws.close(4000);
+          authenticating = true;
+          identity = await authenticate();
+          if (ws.readyState !== 1) return;
+        }
         handle(msg);
       } catch (e) {
         if (room && p?.ws === ws) interrupted(e);
@@ -322,6 +416,6 @@ function createRooms({ graceMs = 90000 } = {}) {
     }
     rooms.clear();
   }
-  return { connect, audio, close };
+  return { connect, audio, close, invitable };
 }
 module.exports = { createRooms };

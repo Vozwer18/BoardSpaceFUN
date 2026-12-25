@@ -10,16 +10,16 @@ mysql -h HOST -u ADMIN -p < database/003_sam_loc.sql
 
 | Database | Dữ liệu |
 |---|---|
-| boardspace | Tài khoản, phiên, danh mục game, phiên bản luật, phòng, ván và ghế |
+| boardspace | Tài khoản, phiên, ví xu, giftcode, bạn bè, danh mục game, phòng, ván và ghế |
 | city_fortune | 12 bàn, 500 ô, nhóm độc quyền, giá, lối rẽ, kết quả tài sản |
-| sam_loc | Ván, các lượt chia bài, báo sâm và điểm từng ghế. Game ở trạng thái sắp ra mắt |
+| sam_loc | Biên nhận quyết toán từng ván trong settlements, kèm mức cược, người thắng và các khoản chuyển xu |
 
 Các script tạo bảng còn thiếu và giữ dữ liệu đã có. Nếu trước đây đã chạy bản 001 trong một database tên khác, hãy chuyển các bảng cũ vào boardspace trước khi dùng. Khi cập nhật luật, thêm phiên bản mới và giữ phiên bản cũ cho lịch sử trận. Bảng tiles dùng số ô từ 0 theo engine. Số cạnh, đường ngang và nhóm màu bắt đầu từ 1. Cột resorts_to_win để NULL trên Magic.
 
 ## Render Web Service
 
 1. Kết nối repo, chọn Node.js, Build Command `npm ci`, Start Command `npm start`, Health Check Path `/healthz`. Dùng một instance. MySQL chạy ở dịch vụ có endpoint mà Render truy cập được.
-2. Thêm biến bí mật `MYSQL_URL` theo mẫu `mysql://USER:PASSWORD@HOST:3306/boardspace`. Mã hóa URL cho ký tự đặc biệt trong tên và mật khẩu. Tài khoản chạy ứng dụng cần SELECT, INSERT, UPDATE, DELETE trong boardspace. Máy chủ dùng TLS cho MySQL ngoài localhost. Nếu nhà cung cấp yêu cầu CA riêng, thêm nội dung PEM vào `MYSQL_CA`.
+2. Thêm biến bí mật `MYSQL_URL` theo mẫu `mysql://USER:PASSWORD@HOST:3306/boardspace`. Mã hóa URL cho ký tự đặc biệt trong tên và mật khẩu. Tài khoản chạy ứng dụng cần SELECT, INSERT, UPDATE, DELETE trong boardspace và INSERT trên sam_loc.settlements. Máy chủ dùng TLS cho MySQL ngoài localhost. Nếu nhà cung cấp yêu cầu CA riêng, thêm nội dung PEM vào `MYSQL_CA`.
 3. Deploy, mở trang qua HTTPS và chọn Đăng nhập → Đăng ký nhanh. Khi thiếu MYSQL_URL, chế độ khách vẫn hoạt động. Để chạy cục bộ có thể đặt biến trong .env rồi dùng `node --env-file=.env server.cjs`.
 
 ## API tài khoản
@@ -33,5 +33,21 @@ Các POST dùng JSON với Content-Type application/json. Username dài 3–16 k
 | GET /api/session | Trả id, username, name, avatar hoặc null |
 | POST /api/profile | `{"name":"Minh","avatar":7}` → tên hiển thị và avatar. Chỉ số từ -1 tới 15 |
 | POST /api/logout | `{}` → xóa phiên hiện tại |
+| GET /api/social | Số dư, danh sách bạn, yêu cầu và lời mời còn hiệu lực |
+| POST /api/friend | `{"username":"player02","action":"add"}`. Các thao tác khác gồm accept và remove |
+| POST /api/invite | `{"username":"player02","code":"ABCD2345"}`. Người gửi phải ở phòng còn ghế và hai người đã kết bạn |
+| POST /api/gift | `{"code":"..." }` → số xu được cộng, hoặc lỗi hết hạn, hết lượt tài khoản hoặc hết lượt toàn hệ thống |
 
-Máy chủ ghi tài khoản và hồ sơ vào MySQL. Phòng và ván đang chơi dùng RAM. Các bảng kết quả và Sâm lốc chuẩn bị cho bước tích hợp sau. Tên trong phòng do người chơi tự chọn.
+## Cập nhật Sâm lốc
+
+Với máy chủ đã chạy bản trước, chạy lại **001** và **003** theo thứ tự trước khi khởi động bản mới. Tài khoản cũ chưa có ví được cấp 5.000 xu một lần. Tài khoản mới nhận xu lúc đăng ký và đăng nhập tự động. Dùng một instance Render. Phòng, ván chưa kết thúc, ghế đang giữ và lời mời tồn tại trong RAM. Khởi động lại giữa ván sẽ hủy ván đó. Bàn tính xu ghi biên nhận và cập nhật ví trong cùng giao dịch MySQL. Mã ván duy nhất ngăn quyết toán lặp. Bot có thể thắng hoặc thua xu với người thật và không có ví riêng. Xu chỉ dùng trong game.
+
+Mã thử nghiệm cấp 1.000.000 xu mỗi lần nhập, không giới hạn. Có thể xóa khi kết thúc thử nghiệm bằng lệnh sau. Chạy lại 001 sẽ không tạo lại mã đã xóa.
+
+```sql
+DELETE FROM boardspace.gift_codes WHERE code='TESTCODEBYQUYNHDAYNAY8888';
+```
+
+Mỗi mã `1MFREEGIFT` và `2MFREEGIFT` tặng lần lượt 1.000.000 và 2.000.000 xu, tối đa hai lần mỗi tài khoản và 20 lượt toàn hệ thống cho từng mã. Hạn cuối là 23:59:59 ngày 28/12/2026 giờ Việt Nam. Cột expires_utc lưu mốc bắt đầu hết hạn theo UTC. Bảng gift_claims giữ lịch sử nhận quà.
+
+Đặt `TEST_MYSQL_URL` trỏ vào MySQL thử nghiệm đã nạp schema để `npm test` chạy cả các kiểm thử tạo tài khoản, kết bạn, hạn mức quà và quyết toán. Kiểm thử tạo dữ liệu mẫu, nên dùng cơ sở dữ liệu riêng.

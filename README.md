@@ -14,10 +14,20 @@ npm start
 
 Mở [localhost:3000](http://localhost:3000). Biến môi trường `PORT` thay đổi cổng. Để thử trên một máy, mở hai cửa sổ độc lập, tạo phòng trong cửa sổ đầu và nhập mã trong cửa sổ còn lại.
 
-## Chơi online
+## Sâm lốc
+
+Vào **Trò chơi bài → Sâm lốc**, chọn 4 hoặc 5 ghế, mức cược 10–50.000 xu/lá. Chủ bàn dùng nút +/− Máy ở từng ghế. Có thể bắt đầu từ hai người kể cả máy. Khách chơi thử. Tài khoản đăng nhập có thể chọn chơi thử hoặc tính xu. Bàn tính xu yêu cầu số dư tối thiểu bằng 60 lần mức cược cho 4 ghế hoặc 80 lần cho 5 ghế. Một tài khoản chỉ tham gia một bàn tính xu cùng lúc.
+
+Máy chủ chia mỗi người 10 lá, chỉ gửi bài riêng tới đúng ghế và cho 10 giây báo Sâm. Mỗi lượt có 15 giây. Có thể dùng **Gợi ý**, chọn từng lá rồi **Đánh bài** hoặc **Bỏ lượt**. Xem **Luật chơi** để biết cách tính xu. Máy đánh thay khi quá giờ hoặc rời bàn giữa ván. Kết quả vẫn được tính vào ví nếu rời bàn tính xu.
+
+## Bạn bè và lời mời
+
+Sau khi đăng nhập, mở **Bạn bè**, nhập tên đăng nhập của bạn mình và gửi yêu cầu. Khi người kia đồng ý, cả hai có thể dùng **Mời bạn → Mời ngay** trong sảnh online của Sâm lốc và Cờ tỷ phú. Lời mời hết hạn sau hai phút hoặc khi phòng đóng, đầy hay bắt đầu ván. Nút mời cũng cho phép sao chép liên kết.
+
+## Cờ tỷ phú online
 
 1. Chọn **Cờ tỷ phú → Tạo phòng**. Chọn bản đồ, số ghế, kiểu đội và thời lượng rồi bấm **Tạo phòng online**. Nhập tên hiển thị.
-2. Bấm **Mời bạn** để sao chép liên kết. Người khác cũng có thể chọn **Vào phòng** rồi nhập mã 8 ký tự. Chỉ chia sẻ mã với nhóm của bạn.
+2. Bấm **Mời bạn** để mời nhanh hoặc sao chép liên kết. Người khác cũng có thể chọn **Vào phòng** rồi nhập mã 8 ký tự. Chỉ chia sẻ mã với nhóm của bạn.
 3. Chọn ghế trống và linh vật. Chủ phòng có thể chỉnh luật, thêm hoặc bớt bot. Chỉnh luật sẽ yêu cầu mọi người xác nhận lại.
 4. Khi có ít nhất hai bên đối đầu và tất cả khách đều **Sẵn sàng**, chủ phòng bấm **Bắt đầu**. Ghế trống có thể để nguyên. Khi ván đã bắt đầu, chỉ người có ghế mới có thể kết nối lại.
 5. Máy chủ quản lý xúc xắc, thời gian, lượt, thẻ cơ hội, giao dịch, đấu giá và kết quả. Mỗi người tự chọn VI hoặc EN. Quá 15 giây chưa tung xúc xắc, máy chơi thay. Các lựa chọn khác có tối đa 30 giây, riêng thao tác trước khi tung dùng chung thời gian tung. Chạm vào màn hình để lấy lại quyền chơi.

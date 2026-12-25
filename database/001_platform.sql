@@ -101,3 +101,55 @@ INSERT IGNORE INTO game_versions (game_id,version_no,default_settings)
  SELECT game_id,1,JSON_OBJECT('count',4,'map',0,'teamSize',1,'minutes',30,'cash',5000,
  'bonus',500,'festivalCount',3,'wins',JSON_OBJECT('line',TRUE,'triple',TRUE,'resort',TRUE))
  FROM games WHERE slug='city-fortune';
+
+-- Virtual coins only. A wallet is created once per account.
+CREATE TABLE IF NOT EXISTS wallets (
+ player_id BIGINT UNSIGNED PRIMARY KEY,
+ balance BIGINT UNSIGNED NOT NULL DEFAULT 5000,
+ FOREIGN KEY (player_id) REFERENCES accounts(player_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+INSERT IGNORE INTO wallets(player_id) SELECT player_id FROM accounts;
+
+CREATE TABLE IF NOT EXISTS gift_codes (
+ code VARCHAR(32) CHARACTER SET ascii PRIMARY KEY,
+ amount INT UNSIGNED NOT NULL,
+ per_account INT UNSIGNED NULL,
+ total_limit INT UNSIGNED NULL,
+ redeemed BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ expires_utc DATETIME NULL,
+ active BOOLEAN NOT NULL DEFAULT TRUE
+) ENGINE=InnoDB;
+
+-- Do not recreate a code deleted by the administrator on the next migration.
+CREATE TABLE IF NOT EXISTS gift_batches (
+ batch_id VARCHAR(32) PRIMARY KEY
+) ENGINE=InnoDB;
+START TRANSACTION;
+INSERT IGNORE INTO gift_batches VALUES ('sam-2026');
+SET @new_batch = ROW_COUNT();
+-- The end time is exclusive, Vietnam is UTC+7.
+INSERT IGNORE INTO gift_codes(code,amount,per_account,total_limit,expires_utc)
+ SELECT 'TESTCODEBYQUYNHDAYNAY8888',1000000,NULL,NULL,NULL WHERE @new_batch=1
+ UNION ALL SELECT '1MFREEGIFT',1000000,2,20,'2026-12-28 17:00:00' WHERE @new_batch=1
+ UNION ALL SELECT '2MFREEGIFT',2000000,2,20,'2026-12-28 17:00:00' WHERE @new_batch=1;
+COMMIT;
+
+CREATE TABLE IF NOT EXISTS gift_claims (
+ claim_id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ code VARCHAR(32) CHARACTER SET ascii NOT NULL,
+ player_id BIGINT UNSIGNED NOT NULL,
+ amount INT UNSIGNED NOT NULL,
+ claimed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ INDEX(code,player_id),
+ FOREIGN KEY(player_id) REFERENCES wallets(player_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS friendships (
+ lo BIGINT UNSIGNED NOT NULL,
+ hi BIGINT UNSIGNED NOT NULL,
+ requester BIGINT UNSIGNED NOT NULL,
+ accepted BOOLEAN NOT NULL DEFAULT FALSE,
+ PRIMARY KEY(lo,hi),
+ FOREIGN KEY(lo) REFERENCES accounts(player_id) ON DELETE CASCADE,
+ FOREIGN KEY(hi) REFERENCES accounts(player_id) ON DELETE CASCADE
+) ENGINE=InnoDB;

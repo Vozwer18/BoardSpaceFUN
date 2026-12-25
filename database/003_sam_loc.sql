@@ -1,4 +1,4 @@
--- Run after 001_platform.sql. Game remains coming_soon until its launch.
+-- Run after 001_platform.sql.
 CREATE DATABASE IF NOT EXISTS sam_loc CHARACTER SET utf8mb4;
 USE sam_loc;
 SET NAMES utf8mb4;
@@ -34,4 +34,15 @@ CREATE TABLE IF NOT EXISTS round_scores (
   PRIMARY KEY (match_id,round_no,seat_no),
   FOREIGN KEY (match_id,round_no) REFERENCES rounds(match_id,round_no),
   FOREIGN KEY (match_id,seat_no) REFERENCES boardspace.match_players(match_id,seat_no)
+) ENGINE=InnoDB;
+
+UPDATE boardspace.games SET availability='beta' WHERE slug='sam-loc' AND availability='coming_soon';
+INSERT IGNORE INTO boardspace.game_versions(game_id,version_no,default_settings)
+ SELECT game_id,1,JSON_OBJECT('count',4,'stake',10) FROM boardspace.games WHERE slug='sam-loc';
+
+-- An immutable receipt, committed atomically with all wallet movements.
+CREATE TABLE IF NOT EXISTS settlements (
+ hand_id CHAR(36) CHARACTER SET ascii PRIMARY KEY,
+ summary JSON NOT NULL,
+ settled_at TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP(3)
 ) ENGINE=InnoDB;
