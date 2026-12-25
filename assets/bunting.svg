@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 56">
+ <defs>
+  <linearGradient id="pole"><stop stop-color="#623523"/><stop offset=".45" stop-color="#ffcf69"/><stop offset="1" stop-color="#64321b"/></linearGradient>
+  <radialGradient id="finial" cx=".3" cy=".25" r=".8"><stop stop-color="#fff8b1"/><stop offset=".55" stop-color="#ffc336"/><stop offset="1" stop-color="#a54906"/></radialGradient>
+ </defs>
+ <path fill="url(#pole)" d="M5 6h6v48H5zm144 0h6v48h-6z"/>
+ <path d="M8 9Q80 38 152 9" fill="none" stroke="#69301f" stroke-width="4"/>
+ <g stroke="#fff7d0" stroke-width="1.6" stroke-linejoin="round">
+ <path fill="#ff4035" d="M12 10l19 7-16 21z"/>
+ <path fill="#ffb500" d="M32 17l19 4-14 23z"/>
+ <path fill="#149cec" d="M52 21l18 2-11 25z"/>
+ <path fill="#ef255c" d="M71 23h18l-9 27z"/>
+ <path fill="#20bf7c" d="M90 23l18-2-7 27z"/>
+ <path fill="#ffb500" d="M109 21l19-4-5 27z"/>
+ <path fill="#ff4035" d="M129 17l19-7-3 28z"/>
+ </g>
+ <g fill="url(#finial)"><circle cx="8" cy="7" r="7"/><circle cx="152" cy="7" r="7"/></g>
+</svg>

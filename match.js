@@ -1,0 +1,1478 @@
+// Monetary values use USD units internally. Localized text is resolved at render time.
+const L = (en, vi) => () => t(en, vi);
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+// Reject the tail so each index has the same number of byte values.
+function randomIndex(limit) {
+  if (!globalThis.crypto?.getRandomValues)
+    return Math.floor(Math.random() * limit);
+  const sample = new Uint8Array(1);
+  do {
+    crypto.getRandomValues(sample);
+  } while (sample[0] >= 256 - (256 % limit));
+  return sample[0] % limit;
+}
+const die = () => 1 + randomIndex(6);
+const rollPairs = Array.from({ length: 36 }, (_, i) => [
+  1 + Math.floor(i / 6),
+  1 + (i % 6),
+]).sort(([a, b], [c, d]) => a + b - c - d);
+function rollDice(player, size = 2) {
+  if (size === 1) return [die()];
+  // The longest equal-total run has six entries. A random cyclic offset
+  // of 6..30 guarantees a different sum, while preserving uniform pair
+  // frequencies. Only use this on one in three rolls per player.
+  const previous = player.previousRollIndex;
+  const index =
+    previous !== undefined && randomIndex(3) === 0
+      ? (previous + 6 + randomIndex(25)) % 36
+      : randomIndex(36);
+  player.previousRollIndex = index;
+  // Redirect 24% of doubles uniformly across the other five faces.
+  // Each die stays fair, while P(doubles) falls from 1/6 to 0.76/6.
+  const [a, b] = rollPairs[index];
+  if (a === b && randomIndex(25) < 6)
+    return [a, 1 + ((a + randomIndex(5)) % 6)];
+  return [a, b];
+}
+const stopped = Symbol("stopped");
+const eventName = () =>
+  t(
+    [
+      "Champions League",
+      "Military parade",
+      "Witches’ Festival",
+      "Imperial examination",
+    ][map],
+    [
+      "Champions League",
+      "Tổ chức diễu binh",
+      "Lễ hội của các phù thủy",
+      "Tổ chức thi trạng nguyên",
+    ][map],
+  );
+const jailName = () =>
+  t(
+    ["Island", "Jail", "Haunted forest", "Dungeon"][map],
+    ["Đảo", "Tù", "Rừng ma quái", "Ngục tối"][map],
+  );
+const specials = {
+  start: L("Start", "Xuất phát"),
+  tax: L("Tax", "Thuế"),
+  chance: L("Chance", "Cơ hội"),
+  travel: L("Travel", "Du lịch"),
+  event: eventName,
+  jail: jailName,
+  gift: L("Gift", "Quà"),
+};
+const beachPrice = 250;
+function levelName(level) {
+  return level === 0
+    ? t("Land", "Đất")
+    : level === 4
+      ? t("Hotel", "Khách sạn")
+      : t("Level ", "Cấp ") + level;
+}
+function assetValue(c) {
+  return c.type === "city" ? c.price * (1 + c.level / 2) : c.price;
+}
+const elements = [
+  L("Earth", "Đất"),
+  L("Wind", "Gió"),
+  L("Fire", "Lửa"),
+  L("Water", "Nước"),
+  L("Metal", "Kim"),
+  L("Dark", "Ám"),
+  L("Light", "Quang"),
+];
+const winOptions = { line: true, triple: true, resort: true };
+const winLabels = {
+  line: L("Line Monopoly", "Độc quyền một cạnh"),
+  triple: L("Triple Monopoly", "Độc quyền ba nhóm màu"),
+  resort: L("Resort Monopoly", "Độc quyền resort"),
+  time: L("Time up · Highest net worth", "Hết giờ · Tài sản cao nhất"),
+  survival: L("Last player standing", "Người cuối cùng còn lại"),
+};
+const winHints = {
+  line: L(
+    "Own every city on one outer edge.",
+    "Sở hữu mọi thành phố trên một cạnh ngoài.",
+  ),
+  triple: L(
+    "Complete 3 color groups of 2–3 cities.",
+    "Sở hữu trọn 3 nhóm màu, mỗi nhóm 2–3 thành phố.",
+  ),
+  resort: L(
+    "Own 4 resorts on any board size.",
+    "Sở hữu 4 resort trên mọi cỡ bàn.",
+  ),
+};
+const groupColors = [
+  "#e14f42",
+  "#2782e0",
+  "#21965a",
+  "#914bd4",
+  "#f08b18",
+  "#048c94",
+  "#d73881",
+  "#644035",
+  "#384bbb",
+  "#a2b424",
+  "#612589",
+  "#1484a7",
+  "#cc465e",
+  "#477350",
+  "#aa6a18",
+  "#4578ae",
+  "#a93463",
+];
+// Number city sets in travel order. Each edge and each crossing stands alone.
+// With five cities, keep the consecutive trio on its side of the gap.
+function assignGroups(tiles) {
+  const routes = new Map();
+  for (const tile of tiles) {
+    if (tile.type !== "city") continue;
+    const key = tile.path ? -tile.path : tile.family;
+    if (!routes.has(key)) routes.set(key, []);
+    routes.get(key).push(tile);
+  }
+  let index = 0;
+  for (const cities of routes.values()) {
+    let from = 0;
+    while (from < cities.length) {
+      const left = cities.length - from;
+      const splitAfterTwo =
+        left === 5 && cities[from + 2].i > cities[from + 1].i + 1;
+      const size = left === 2 || left === 4 || splitAfterTwo ? 2 : 3;
+      for (const city of cities.slice(from, from + size)) city.group = index;
+      index++;
+      from += size;
+    }
+  }
+}
+
+const detentionLimit = 3;
+function jailProgress(p) {
+  return p.jailTurns >= detentionLimit
+    ? t("Free next turn", "Lượt sau được ra miễn phí")
+    : t("Turn ", "Lượt ") + (p.jailTurns + 1) + "/" + detentionLimit;
+}
+// Both endpoints belong to an edge. Neighbouring edges share their corner.
+const boardShapes = {
+  4: { cells: 9, radius: 59, angle: (-3 * Math.PI) / 4, scale: 0.7 },
+  5: { cells: 8, radius: 46, angle: -Math.PI / 2, scale: 0.92 },
+  6: { cells: 8, radius: 43, angle: 0, scale: 1 },
+};
+const crossingCells = 10;
+const straightLabel = L("Straight", "Đi thẳng");
+const acrossLabel = L("Across", "Đi ngang");
+
+// Revisiting a junction after moving backwards keeps this lap's direction.
+// A skipped junction still alternates from the last route actually taken.
+function junctionDirection(p, c) {
+  const last = p.junctions[c.i];
+  if (!last) return undefined;
+  return last.lap === p.laps ? last.across : !last.across;
+}
+function layout() {
+  const { cells: side, radius, angle } = boardShapes[count];
+  const steps = side - 1,
+    ring = count * steps;
+  const vertex = (k) => {
+    const a = (k * Math.PI * 2) / count + angle;
+    return {
+      x: 50 + radius * Math.cos(a),
+      y: (count === 5 ? 54 : 50) + radius * Math.sin(a),
+    };
+  };
+  const stops = boardRoute(map, count);
+  const cells = [];
+  function add(a, b, j, family, path = 0) {
+    const length = path ? crossingCells - 1 : steps;
+    const u = j / length;
+    const i = cells.length;
+    const stop = stops[i];
+    const { type } = stop;
+    const name = stop.name ?? specials[type];
+    // Price crossings by their position between entry and exit, not by array index.
+    const progress = path ? a.i + u * (b.i - a.i) : i;
+    // A steeper rise near the end of each board. Resorts have a fixed price.
+    const distance = progress / (ring - 1);
+    const price =
+      type === "city"
+        ? 200 + 10 * Math.round(50 * distance + 110 * distance ** 2)
+        : type !== "resort"
+          ? 0
+          : map === 2
+            ? 220 +
+              20 * Math.round(progress) +
+              60 * Math.floor(progress / steps)
+            : beachPrice;
+    cells.push({
+      i,
+      ...stop,
+      name,
+      family,
+      path,
+      corner: !path && j === 0,
+      next: path ? (j === length - 1 ? b.i : i + 1) : (i + 1) % ring,
+      prev: path ? (j === 1 ? a.i : i - 1) : (i + ring - 1) % ring,
+      x: a.x + (b.x - a.x) * u,
+      y: a.y + (b.y - a.y) * u,
+      owner: null,
+      level: 0,
+      off: 0,
+      price,
+    });
+  }
+  for (let i = 0; i < ring; i++) {
+    const k = Math.floor(i / steps),
+      j = i % steps;
+    add(vertex(k), vertex(k + 1), j, k);
+  }
+  if (count === 6) {
+    // Opposite corners feed two horizontal routes with shared entry and exit lots.
+    const across = crossingCells - 1;
+    for (const start of [0, ring / 2]) {
+      const from = start + 2,
+        to = start + ring / 2 - 2;
+      const entry = cells[from];
+      entry.fork = cells.length;
+      for (let j = 1; j < across; j++) {
+        add(entry, cells[to], j, entry.family, start === 0 ? 1 : 2);
+      }
+    }
+  }
+  assignGroups(cells);
+  return cells;
+}
+function stopMatch() {
+  if (!match) return;
+  clearInterval(match.clock);
+  sfx.stop();
+  match.cancel?.();
+  window.models?.clear();
+  match = null;
+}
+const automated = (p) => p.bot || p.afk;
+const allied = (a, b) => a.team === b.team;
+const loanLimit = (p) => 120 + 20 * p.laps;
+const loanRate = (p) => 30 + 2 * Math.floor(p.laps / 5);
+const repayment = (p, n) => Math.ceil((n * (100 + loanRate(p))) / 100);
+function start() {
+  if (!validRoom()) return lobby();
+  stopMatch();
+  sfx.enable();
+  screenView = null;
+  main.className = "world playing";
+  match = new Match();
+  match.run().catch((e) => {
+    if (e !== stopped) throw e;
+  });
+}
+class Match {
+  constructor() {
+    this.players = roster();
+    this.tiles = layout();
+    this.corners = this.tiles.filter((c) => c.corner);
+    this.jailIndex = this.tiles.findIndex((c) => c.type === "jail");
+    this.turn = randomIndex(this.players.length);
+    this.stock = cardStock();
+    this.first = this.turn;
+    this.round = 1;
+    this.dice = [1, 1];
+    this.hasRolled = false;
+    this.logs = [];
+    const candidates = this.tiles.filter((c) => c.type === "city");
+    this.festivals = [];
+    for (let i = 0; i < festivalCount; i++) {
+      const [city] = candidates.splice(
+        Math.floor(Math.random() * candidates.length),
+        1,
+      );
+      city.festival = true;
+      this.festivals.push(city);
+    }
+    this.event = null;
+    this.mult = 0;
+    this.wins = { ...winOptions, resort: map !== 2 && winOptions.resort };
+    this.lines = Array.from({ length: count }, (_, i) =>
+      this.tiles.filter((c) => c.type === "city" && !c.path && c.family === i),
+    );
+    this.groups = [];
+    for (const c of this.tiles)
+      if (c.type === "city") (this.groups[c.group] ??= []).push(c);
+    this.end = Date.now() + minutes * 60000;
+    this.clock = setInterval(() => this.tick(), 500);
+  }
+  get active() {
+    return this.players[this.turn];
+  }
+  get alive() {
+    return this.players.filter((p) => !p.out);
+  }
+  owned(p) {
+    return this.tiles.filter((c) => c.owner === p);
+  }
+  fixedAssets(p) {
+    return this.owned(p).reduce((v, c) => v + assetValue(c), 0);
+  }
+  // Only the six-seat board permits voluntary liquidation.
+  spendable(p) {
+    return p.cash + (count === 6 ? this.fixedAssets(p) : 0);
+  }
+  taxDue(p) {
+    return Math.ceil((this.fixedAssets(p) * 15) / 100);
+  }
+  resorts(p) {
+    return this.owned(p).filter((c) => c.type === "resort").length;
+  }
+  beachTier(owner) {
+    return owner ? Math.min(4, Math.max(1, this.resorts(owner))) : 1;
+  }
+  modelLot(c) {
+    if (c.type !== "resort" || map === 2) return c;
+    return { ...c, family: 3, stone: this.beachTier(c.owner) - 1 };
+  }
+  completed(p) {
+    return this.groups.filter((group) => group.every((c) => c.owner === p))
+      .length;
+  }
+  monopoly(p) {
+    if (this.wins.resort && this.resorts(p) >= 4) return "resort";
+    if (this.wins.triple && this.completed(p) >= 3) return "triple";
+    if (
+      this.wins.line &&
+      this.lines.some((row) => row.length && row.every((c) => c.owner === p))
+    )
+      return "line";
+  }
+  worth(p) {
+    return p.cash + this.fixedAssets(p) - (p.debt?.amount || 0);
+  }
+  log(f) {
+    const entry = () => f();
+    entry.round = this.round;
+    this.logs.unshift(entry);
+    this.logs.length = Math.min(this.logs.length, 150);
+  }
+  check() {
+    if (match !== this || this.done) throw stopped;
+  }
+  async wait(ms, speedUp = true) {
+    this.check();
+    await new Promise((resolve) =>
+      setTimeout(
+        resolve,
+        speedUp && db.fast === "yes" && automated(this.active) ? ms / 5 : ms,
+      ),
+    );
+    this.check();
+  }
+  async ask(p, title, choices, bot = 0, form = null) {
+    this.check();
+    if (!choices.length) {
+      this.log(L("No valid target", "Không có mục tiêu phù hợp"));
+      return null;
+    }
+    if (automated(p)) return choices[bot]?.[1] ?? choices[0][1];
+    if (["roll", "try"].includes(choices[0][1]))
+      this.deadline ??= Date.now() + 15000;
+    this.question = { p, title, choices, form };
+    const result = await new Promise((resolve, reject) => {
+      this.cancel = () => reject(stopped);
+      this.answer = (i) => {
+        if (!this.question || !choices[i]) return;
+        let result = choices[i][1];
+        if (form?.type === "sale" && result !== "cancel" && !form.selected.size)
+          return;
+        if (result === "customBid") {
+          result = Number(form.input);
+          if (
+            !Number.isSafeInteger(result) ||
+            result <= form.bid ||
+            result > p.cash
+          )
+            return;
+        }
+        if (result === "roll" || result === "try") this.deadline = null;
+        this.question = null;
+        this.cancel = null;
+        this.answer = null;
+        resolve(result);
+      };
+      this.paint();
+    });
+    this.check();
+    this.paint();
+    return result;
+  }
+  checkRollClock(now = Date.now()) {
+    const q = this.question;
+    if (!this.deadline || !q || q.p !== this.active || this.deadline > now)
+      return;
+    this.deadline = null;
+    const p = q.p;
+    p.afk = true;
+    this.log(
+      () =>
+        p.name() + t(" · Auto-play after 15 seconds", " · Tự chơi sau 15 giây"),
+    );
+    // Cancel optional purchases/transfers rather than committing an unfinished form.
+    const cancel = q.choices.findIndex(
+      ([, v]) => v === false || v === "cancel" || v === null,
+    );
+    this.answer(cancel >= 0 ? cancel : 0);
+  }
+  resume() {
+    for (const p of this.players)
+      if (p.afk) {
+        p.afk = false;
+        this.log(() => p.name() + t(" · Back in control", " · Đã trở lại"));
+      }
+  }
+  async select(p, title, options) {
+    return this.ask(
+      p,
+      title,
+      options.map((o) => [
+        () => o.name() + (o.owner ? " · " + o.owner.name() : ""),
+        o,
+      ]),
+      Math.floor(Math.random() * options.length),
+    );
+  }
+  get speed() {
+    return db.fast === "yes" && automated(this.active);
+  }
+  async toss(size = 2) {
+    this.dice = rollDice(this.active, size);
+    this.rollTime = 3000;
+    this.rolling = true;
+    this.paint();
+    // Fast play shortens the pauses, but each participant still gets a full throw.
+    // Both visual throws must settle before movement, even on a slow frame.
+    await Promise.all([this.wait(this.rollTime, false), this.awaitDice?.()]);
+    this.check();
+    this.rolling = false;
+    this.hasRolled = true;
+    const total = this.dice.reduce((a, b) => a + b);
+    const roller = this.active;
+    this.log(() => roller.name() + t(" rolled ", " tung được ") + total);
+    this.paint();
+    await this.wait(850, false);
+    return total;
+  }
+  async hop(p, to, duration = 215) {
+    const from = this.tiles[p.pos];
+    p.pos = to;
+    this.motion = {
+      p,
+      from,
+      to: this.tiles[to],
+      duration: this.speed ? Math.max(40, duration / 4) : duration,
+      start: performance.now(),
+    };
+    this.drawTokens();
+    await this.wait(this.motion.duration, false);
+    sfx.play("step");
+    this.motion = null;
+    this.drawTokens();
+  }
+  async forwardStep(p, to, duration) {
+    p.trail.push(p.pos);
+    await this.hop(p, to, duration);
+    if (to === 0) await this.completeLap(p);
+  }
+  // Travel follows the perimeter unless the destination is on a crossing.
+  // A traveller already on a crossing finishes that path first.
+  route(from, destination) {
+    const route = [];
+    while (from !== destination) {
+      const c = this.tiles[from];
+      const takeFork =
+        c.fork != null &&
+        this.tiles[c.fork].path === this.tiles[destination].path;
+      from = takeFork ? c.fork : c.next;
+      route.push(from);
+      if (route.length > this.tiles.length)
+        throw new Error("Unreachable destination");
+    }
+    return route;
+  }
+  async advanceTo(p, destination) {
+    const route = this.route(p.pos, destination);
+    for (const to of route)
+      await this.forwardStep(
+        p,
+        to,
+        Math.max(65, Math.min(150, 2100 / route.length)),
+      );
+  }
+  async leaveJunction(p, c, forceAcross) {
+    // The crossing card explicitly sends the player across. Travel to a
+    // destination uses advanceTo instead and doesn't consume a route choice.
+    const across = forceAcross
+      ? true
+      : (junctionDirection(p, c) ??
+        (await this.ask(
+          p,
+          L("Choose your first route", "Chọn hướng đi lần đầu"),
+          [
+            [straightLabel, false],
+            [acrossLabel, true],
+          ],
+          die() % 2,
+        )));
+    p.junctions[c.i] = { lap: p.laps, across };
+    const direction = across ? acrossLabel : straightLabel;
+    this.log(() => p.name() + " · " + c.name() + " · " + direction());
+    this.paint();
+    return across ? c.fork : c.next;
+  }
+  async move(p, steps, cross = false) {
+    for (let j = 0; j < Math.abs(steps); j++) {
+      const c = this.tiles[p.pos];
+      if (steps < 0) {
+        await this.hop(p, p.trail.pop() ?? c.prev);
+        continue;
+      }
+      let to = c.next;
+      if (c.fork != null) {
+        to = await this.leaveJunction(p, c, cross);
+        cross = false;
+      }
+      await this.forwardStep(p, to);
+    }
+  }
+  element(p, stone) {
+    return (
+      map === 2 &&
+      p &&
+      this.tiles.find(
+        (c) => c.type === "resort" && c.stone === stone && c.owner === p,
+      )
+    );
+  }
+  reward(p, amount = bonus) {
+    p.cash += amount;
+    this.log(() => p.name() + " · " + specials.start() + " +" + money(amount));
+  }
+  lapReward(p) {
+    return bonus + (this.element(p, 4) ? 50 : 0);
+  }
+  async completeLap(p) {
+    p.laps++;
+    for (const c of this.tiles) if (c.cursedBy === p) c.cursedBy = null;
+    this.reward(p, this.lapReward(p));
+    const dark = this.element(p, 5);
+    if (!dark || p.laps < dark.nextCurseLap) return;
+    dark.nextCurseLap += 2;
+    const houses = this.tiles.filter(
+      (c) =>
+        c.type === "city" &&
+        c.owner &&
+        !allied(c.owner, p) &&
+        c.level > 0 &&
+        !c.cursedBy,
+    );
+    if (!houses.length)
+      return this.log(
+        L(
+          "Dark · No enemy houses to curse",
+          "Ám · Không có nhà đối thủ để nguyền",
+        ),
+      );
+    const c = await this.select(
+      p,
+      L(
+        "Dark · Curse a house for one lap",
+        "Ám · Nguyền một nhà trong một vòng",
+      ),
+      houses,
+    );
+    if (!c) return;
+    if (this.blocked(c)) return;
+    c.cursedBy = p;
+    this.log(() => p.name() + t(" cursed ", " nguyền ") + c.name());
+  }
+  async startBonus(p) {
+    const eligible = this.owned(p).filter(
+      (c) => c.type === "city" && c.level >= 1 && c.level < 3,
+    );
+    if (!eligible.length) return;
+    const offers = eligible.map((c) => [
+      () => c.name() + " · " + levelName(c.level),
+      c,
+    ]);
+    offers.push([L("Pass", "Bỏ qua"), null]);
+    const c = await this.ask(
+      p,
+      L(
+        "Start · Free upgrade to level 3",
+        "Xuất phát · Nâng miễn phí lên cấp 3",
+      ),
+      offers,
+    );
+    if (!c) return;
+    c.level = 3;
+    this.log(() => p.name() + " · " + c.name() + " ↑ " + levelName(3));
+  }
+  async jump(p, i) {
+    p.trail = [];
+    await this.hop(p, i);
+  }
+  async jail(p) {
+    if (p.pos !== this.jailIndex) await this.jump(p, this.jailIndex);
+    p.pendingTrip = null;
+    if (!p.detained || p.escape) p.jailTurns = 0;
+    p.detained = !p.escape;
+    if (p.escape) {
+      p.escape--;
+      this.log(() => p.name() + t(" used ", " dùng thẻ ") + cardNames.escape());
+    } else {
+      this.log(() => p.name() + " → " + jailName());
+    }
+  }
+  blocked(c, area = new Set()) {
+    const owner = c.owner;
+    if (!owner) return false;
+    if (area.has(owner)) return true;
+    if (c.guarded) c.guarded = false;
+    else if (owner.shield) {
+      owner.shield--;
+      area.add(owner);
+    } else return false;
+    this.log(
+      () =>
+        owner.name() +
+        " · " +
+        cardNames.shield() +
+        " · " +
+        c.name() +
+        t(" protected", " đã được bảo vệ"),
+    );
+    return true;
+  }
+  clear(c) {
+    c.guarded = false;
+    // Losing the venue ends its bonus, but the next event keeps the match's progression.
+    if (this.event === c) this.event = null;
+    c.cursedBy = null;
+    c.owner = null;
+    c.level = 0;
+    c.off = 0;
+  }
+  transfer(c, p) {
+    const changed = c.owner !== p;
+    if (changed) c.guarded = false;
+    c.owner = p;
+    if (changed && this.monopolyGroup(c)) {
+      sfx.play("monopoly");
+      this.log(
+        () =>
+          p.name() +
+          t(" · Color monopoly · ", " · Độc quyền bộ màu · ") +
+          this.groups[c.group].map((lot) => lot.name()).join(", "),
+      );
+    }
+    if (map === 2 && c.type === "resort" && c.stone === 5)
+      c.nextCurseLap = p.laps + 2;
+  }
+  acquire(p, c, cost) {
+    p.cash -= cost;
+    this.transfer(c, p);
+    c.level = 0;
+    c.off = 0;
+    if (map === 2 && c.type === "resort") {
+      const key = ["earth", null, "fire", "shield"][c.stone];
+      if (key) p[key] += [3, 1, 3, 1][c.stone];
+      this.log(stoneText[c.stone]);
+    }
+    if (c.type === "resort")
+      this.log(
+        () => p.name() + t(" bought ", " mua ") + c.name() + " −" + money(cost),
+      );
+  }
+  monopolyGroup(c, owner = c.owner) {
+    return (
+      c.type === "city" &&
+      !!owner &&
+      this.groups[c.group].every((o) => o === c || o.owner === owner)
+    );
+  }
+  rentFactor(c, owner = c.owner) {
+    if (c.type !== "city") return 1;
+    return (
+      1 +
+      (c.festival ? 0.5 : 0) +
+      (this.monopolyGroup(c, owner) ? 1 : 0) +
+      (this.event === c ? this.mult : 0)
+    );
+  }
+  baseRent(c, level = c.level) {
+    return (c.price * (level === 0 ? 1 : 2 * level)) / 5;
+  }
+  rent(c) {
+    if (c.cursedBy || c.off > this.round) return 0;
+    if (c.type === "resort") {
+      if (map === 2) return this.element(c.owner, 6) ? 100 : 75;
+      return 50 * 2 ** (this.beachTier(c.owner) - 1);
+    }
+    return Math.ceil(this.baseRent(c) * this.rentFactor(c));
+  }
+  purchasePrice(p, c) {
+    return c.type === "city" && p.earth ? c.price / 2 : c.price;
+  }
+  async property(p, c, onlyRent = false) {
+    if (!onlyRent && (!c.owner || c.owner === p)) {
+      const buying = !c.owner;
+      const base = buying ? this.purchasePrice(p, c) : 0;
+      // A hotel must be a separate landing, never part of buying level 3.
+      const limit =
+        c.type === "resort"
+          ? 0
+          : c.level === 3 && p.laps > 0
+            ? 4
+            : p.laps === 0
+              ? 2
+              : 3;
+      const offers = [];
+      const available =
+        this.spendable(p) - (buying || count !== 6 ? 0 : assetValue(c));
+      for (let level = buying ? 0 : c.level + 1; level <= limit; level++) {
+        const cost = base + ((level - c.level) * c.price) / 2;
+        if (cost > available) break;
+        const label = () =>
+          c.type === "resort"
+            ? map === 2
+              ? t("Buy element", "Mua nguyên tố")
+              : t("Buy resort", "Mua khu nghỉ dưỡng")
+            : levelName(level);
+        offers.push([
+          () =>
+            label() +
+            " · " +
+            money(cost) +
+            (cost > p.cash ? t(" · Sell first", " · Cần bán") : ""),
+          { cost, level },
+        ]);
+      }
+      if (!offers.length) return;
+      const reserve = p.afk ? 0 : Math.max(150, c.price * 0.5);
+      let choice = offers.findLastIndex(([, o]) => o.cost <= p.cash - reserve);
+      if (choice < 0) choice = offers.length;
+      offers.push([L("Pass", "Bỏ qua"), null]);
+      const selected = await this.ask(
+        p,
+        c.type === "city"
+          ? () =>
+              c.name() +
+              (c.festival ? t(" · Festival", " · Lễ hội") : "") +
+              (this.monopolyGroup(c, p)
+                ? t(" · Color monopoly", " · Đủ bộ màu")
+                : "") +
+              (this.rentFactor(c, p) > 1
+                ? " ×" +
+                  String(this.rentFactor(c, p)).replace(".", vi ? "," : ".")
+                : "")
+          : map === 2
+            ? stoneText[c.stone]
+            : c.name,
+        offers,
+        choice,
+      );
+      if (!selected) return;
+      const { level, cost } = selected;
+      if (!(await this.raiseFunds(p, cost, c.name, true, c))) return;
+      if (buying) {
+        this.acquire(p, c, cost);
+        if (base < c.price) p.earth--;
+      } else p.cash -= cost;
+      c.level = level;
+      sfx.play("purchase");
+      if (c.type === "city")
+        this.log(
+          () =>
+            p.name() +
+            (buying ? t(" bought ", " mua ") : t(" upgraded ", " nâng cấp ")) +
+            c.name() +
+            " · " +
+            levelName(level) +
+            " −" +
+            money(cost),
+        );
+    } else if (c.owner && c.owner !== p) {
+      if (allied(p, c.owner))
+        return this.log(
+          () =>
+            p.name() +
+            " · " +
+            c.name() +
+            t(" · Ally, no rent", " · Đồng đội, miễn thuê"),
+        );
+      if (c.cursedBy)
+        return this.log(
+          () => c.name() + t(" · Cursed: no rent", " · Bị nguyền, miễn thuê"),
+        );
+      if (c.off > this.round)
+        return this.log(
+          () =>
+            c.name() +
+            " · " +
+            cardNames.power() +
+            t(" · No rent", " · Miễn thuê"),
+        );
+      if (p.free) {
+        p.free--;
+        return this.log(
+          () => p.name() + " · " + cardNames.free() + " · " + c.name(),
+        );
+      }
+      let fee = this.rent(c);
+      if (p.half) {
+        p.half--;
+        fee /= 2;
+        this.log(() => p.name() + " · " + cardNames.half() + " · " + c.name());
+      }
+      if (c.owner.fire && c.type === "city" && c.level > 0) {
+        c.owner.fire--;
+        fee *= 1.5;
+      }
+      fee = Math.ceil(fee);
+      const owner = c.owner;
+      await this.pay(
+        p,
+        fee,
+        () => t("Rent", "Tiền thuê") + " · " + c.name(),
+        owner,
+      );
+    }
+  }
+  eventSites(p) {
+    return this.owned(p).filter((c) => c.type === "city");
+  }
+  async hostEvent(p) {
+    sfx.play("event");
+    const cities = this.eventSites(p);
+    if (!cities.length) {
+      const msg = L(
+        "Buy a city first to host an event.",
+        "Bạn cần sở hữu thành phố để tổ chức sự kiện.",
+      );
+      this.log(msg);
+      this.card = msg;
+      this.paint();
+      await this.wait(1600);
+      this.card = null;
+      return;
+    }
+    const bonus = Math.min(10, this.mult + 1);
+    const site = await this.ask(
+      p,
+      eventName,
+      cities.map((c) => [() => c.name() + " +" + bonus + "×", c]),
+      Math.floor(Math.random() * cities.length),
+    );
+    if (!cities.includes(site) || site.owner !== p) return;
+    this.mult = bonus;
+    this.event = site;
+    this.log(
+      () =>
+        p.name() +
+        " · " +
+        eventName() +
+        " · " +
+        site.name() +
+        " +" +
+        bonus +
+        "×",
+    );
+  }
+  // Trips replace the next roll, including a bonus turn earned by doubles.
+  bookTrip(p, kind) {
+    p.pendingTrip = kind;
+  }
+  async depart(p) {
+    const kind = p.pendingTrip;
+    p.pendingTrip = null;
+    if (kind === "world") {
+      const host = this.event;
+      if (!host?.owner) {
+        this.log(L("Event ended", "Sự kiện đã kết thúc"));
+        return false;
+      }
+      this.log(
+        () => p.name() + " · " + cardNames.world() + " → " + host.name(),
+      );
+      await this.advanceTo(p, host.i);
+      await this.property(p, host, true);
+    } else {
+      // A free ticket starts at the current square, without a detour via the airport.
+      const moved = await this.travel(p, kind === "travel");
+      if (!moved && kind === "paid") return false;
+    }
+    if (!this.settle()) {
+      this.paint();
+      await this.wait(760);
+    }
+    return true;
+  }
+  async travel(p, free = false) {
+    const cost = free ? 0 : 50;
+    if (this.spendable(p) < cost)
+      return this.log(L("Not enough money to travel", "Không đủ tiền du lịch"));
+    const destinations = this.tiles
+      .filter((c) => c.price && c.i !== p.pos && (!c.owner || c.owner === p))
+      .map((c) => ({ c, route: this.route(p.pos, c.i) }))
+      .sort((a, b) => a.route.length - b.route.length);
+    if (!destinations.length)
+      return this.log(
+        L("No destinations available", "Không có điểm đến phù hợp"),
+      );
+    const choices = destinations.map(({ c, route }) => [
+      () =>
+        c.name() +
+        (c.owner ? t(" · Yours", " · Của bạn") : "") +
+        (route.includes(0) ? " · 🚩 +" + money(this.lapReward(p)) : ""),
+      c,
+    ]);
+    if (!free) choices.unshift([L("Stay", "Ở lại"), null]);
+    const c = await this.ask(
+      p,
+      () => specials.travel() + " · " + money(cost),
+      choices,
+      Math.floor(Math.random() * choices.length),
+    );
+    if (!c) return;
+    if (!(await this.raiseFunds(p, cost, specials.travel, true))) return;
+    p.cash -= cost;
+    if (cost)
+      this.log(
+        () =>
+          p.name() +
+          " · " +
+          specials.travel() +
+          " → " +
+          c.name() +
+          " −" +
+          money(cost),
+      );
+    await this.advanceTo(p, c.i);
+    await this.land(p);
+    return true;
+  }
+  async land(p) {
+    const c = this.tiles[p.pos];
+    this.log(() => p.name() + " → " + c.name());
+    this.paint();
+    if (c.trap) {
+      delete c.trap;
+      if (c.guarded && this.blocked(c)) return this.property(p, c);
+      this.log(cardNames.trap);
+      return this.jail(p);
+    }
+    if (c.price) return this.property(p, c);
+    switch (c.type) {
+      case "start":
+        return this.startBonus(p);
+      case "chance":
+        return drawCard(this, p);
+      case "event":
+        return this.hostEvent(p);
+      case "tax": {
+        const due = this.taxDue(p);
+        p.tax = due;
+        await this.pay(p, due, () => specials.tax() + " 15%");
+
+        break;
+      }
+      case "travel":
+        return this.bookTrip(p, "paid");
+      case "jail":
+        return this.jail(p);
+      case "gift":
+        p.cash += 300;
+        this.log(() => specials.gift() + " +" + money(300));
+        break;
+    }
+  }
+  settle() {
+    if (new Set(this.alive.map((p) => p.team)).size <= 1) {
+      this.finish(this.alive[0], "survival");
+      return true;
+    }
+    for (const p of this.alive) {
+      const reason = this.monopoly(p);
+      if (reason) {
+        this.finish(p, reason);
+        return true;
+      }
+    }
+    return false;
+  }
+  // The amount due is fixed before a sale, even when it depends on assets.
+  async pay(p, amount, reason, recipient = null) {
+    const due = Math.ceil(amount);
+    await this.raiseFunds(p, due, reason);
+    const paid = Math.min(due, Math.max(0, p.cash));
+    p.cash -= paid;
+    if (recipient) recipient.cash += paid;
+    this.log(
+      () =>
+        reason() +
+        " · " +
+        p.name() +
+        " −" +
+        money(paid) +
+        (recipient ? " → " + recipient.name() + " +" + money(paid) : ""),
+    );
+    if (paid < due) {
+      p.out = true;
+      for (const c of this.tiles) if (c.cursedBy === p) c.cursedBy = null;
+      this.owned(p).forEach((c) => this.clear(c));
+      const note = () =>
+        p.name() +
+        t(" bankrupt · Paid ", " phá sản · Đã trả ") +
+        money(paid) +
+        " / " +
+        money(due) +
+        (recipient ? " → " + recipient.name() : "");
+      this.notice = { text: note, until: Date.now() + 4300 };
+      if (!p.key && this.alive.length > 1 && !this.allies(p).length)
+        sfx.play("loss");
+      this.log(note);
+      this.paint();
+    }
+    return paid;
+  }
+  async raiseFunds(p, due, reason, optional = false, protectedLot = null) {
+    if (optional && count !== 6) return p.cash >= due;
+    while (p.cash < due && this.owned(p).some((c) => c !== protectedLot)) {
+      if (!(await this.sellAssets(p, due, reason, optional, protectedLot)))
+        return false;
+    }
+    return p.cash >= due;
+  }
+  async sellAssets(p, due, reason, optional, protectedLot = null) {
+    if (optional && count !== 6) return false;
+    const lots = this.owned(p)
+      .filter((c) => c !== protectedLot)
+      .sort((a, b) => assetValue(a) - assetValue(b));
+    const gap = due === null ? 0 : due - p.cash;
+    // Start with a single lot covering the shortfall, or the most valuable lot.
+    const suggested = lots.find((c) => assetValue(c) >= gap) ?? lots.at(-1);
+    const form = { type: "sale", lots, due, selected: new Set([suggested]) };
+    const options = [[L("Sell to bank", "Bán cho ngân hàng"), "bank"]];
+    if (count >= 5) options.push([L("Auction", "Đấu giá"), "auction"]);
+    if (optional) options.push([L("Cancel", "Hủy"), "cancel"]);
+    const choice = await this.ask(
+      p,
+      () => p.name() + " · " + reason(),
+      options,
+      0,
+      form,
+    );
+    if (choice === "cancel") return false;
+    const batch = lots.filter((c) => form.selected.has(c) && c.owner === p);
+    if (choice === "auction" && count >= 5) {
+      for (const lot of batch) {
+        await this.auction(lot);
+        if (this.alive.some((q) => this.monopoly(q))) break;
+      }
+    } else {
+      const proceeds = batch.reduce((sum, c) => sum + assetValue(c), 0);
+      const sold = batch.map((c) => ({
+        name: c.name,
+        level: c.type === "city" ? c.level : null,
+        price: assetValue(c),
+      }));
+      sfx.play("purchase");
+      for (const lot of batch) this.clear(lot);
+      p.cash += proceeds;
+      this.log(
+        () =>
+          p.name() +
+          t(" sold to bank · ", " bán cho ngân hàng · ") +
+          sold
+            .map(
+              (o) =>
+                o.name() +
+                (o.level === null ? "" : " · " + levelName(o.level)) +
+                " (" +
+                money(o.price) +
+                ")",
+            )
+            .join(", ") +
+          " +" +
+          money(proceeds),
+      );
+    }
+    return true;
+  }
+  async auction(lot = null) {
+    let c = lot;
+    if (!c) {
+      let lots = this.tiles.filter((c) => c.type === "city" && !c.owner);
+      if (!lots.length) {
+        const ranked = this.alive
+          .map((p) => this.owned(p).filter((c) => c.type === "city"))
+          .sort((a, b) => b.length - a.length);
+        lots = pick(ranked.filter((a) => a.length === ranked[0].length));
+      }
+      c = pick(lots);
+    }
+    if (!c) return;
+    const seller = c.owner,
+      value = assetValue(c);
+    this.log(() => t("Auction", "Đấu giá") + " · " + c.name());
+    const pool = this.alive.filter((p) => p !== seller);
+    let high = null,
+      bid = 0;
+    while (pool.length) {
+      const p = pool.shift();
+      if (p === high) break;
+      if (p.cash <= bid) continue;
+      const title = () => t("Auction · ", "Đấu giá · ") + c.name();
+      const choices = [];
+      const step = bid + 20;
+      if (p.cash >= step)
+        choices.push([() => "+ " + money(20) + " → " + money(step), step]);
+      const budget = Math.min(p.cash, Math.ceil(value * (0.75 + p.i * 0.08)));
+      const auto =
+        budget > bid
+          ? Math.min(budget, Math.max(step, Math.ceil(value * 0.65)))
+          : 0;
+      choices.push(
+        [L("Place bid", "Trả giá"), automated(p) ? auto : "customBid"],
+        [L("Withdraw", "Rút lui"), 0],
+      );
+      const botIndex = auto
+        ? automated(p)
+          ? choices.length - 2
+          : 0
+        : choices.length - 1;
+      const offer = await this.ask(p, title, choices, botIndex, {
+        type: "bid",
+        lot: c,
+        bid,
+        high,
+        value,
+        input: "",
+      });
+      if (!Number.isSafeInteger(offer) || offer <= bid || offer > p.cash)
+        continue;
+      bid = offer;
+      high = p;
+      pool.push(p);
+      this.log(() => p.name() + " · " + c.name() + " " + money(offer));
+      this.paint();
+      await this.wait(210);
+    }
+    if (high) {
+      if (seller) seller.cash += bid;
+      high.cash -= bid;
+      this.transfer(c, high);
+      sfx.play("purchase");
+      this.log(
+        () =>
+          t("Auction won by ", "Trúng đấu giá · ") +
+          high.name() +
+          " · " +
+          c.name() +
+          " −" +
+          money(bid) +
+          (seller ? " → " + seller.name() + " +" + money(bid) : ""),
+      );
+    } else this.log(() => c.name() + t(" · No bids", " · Không ai trả giá"));
+    return high;
+  }
+  allies(p) {
+    return this.alive.filter((q) => p !== q && allied(p, q));
+  }
+  support(p, q, amount) {
+    if (
+      p !== this.active ||
+      p.out ||
+      p.helped ||
+      !this.allies(p).includes(q) ||
+      !Number.isInteger(amount) ||
+      amount < 1 ||
+      amount > Math.min(100, p.cash)
+    )
+      return false;
+    p.helped = true;
+    p.cash -= amount;
+    q.cash += amount;
+    sfx.play("purchase");
+    this.log(
+      () =>
+        t("Team support · ", "Hỗ trợ đồng đội · ") +
+        p.name() +
+        " −" +
+        money(amount) +
+        " → " +
+        q.name() +
+        " +" +
+        money(amount),
+    );
+    return true;
+  }
+  async takeTurn(p) {
+    this.deadline = null;
+    this.hasRolled = false;
+    p.helped = false;
+    const ally = this.allies(p).sort((a, b) => a.cash - b.cash)[0];
+    if (automated(p) && ally && ally.cash < 500 && p.cash > 800)
+      this.support(p, ally, 100);
+    if (p.detained && p.jailTurns >= detentionLimit) {
+      p.detained = false;
+      p.jailTurns = 0;
+      this.log(
+        () => p.name() + t(" is released for free", " được thả miễn phí"),
+      );
+    }
+    if (p.skip) {
+      if (p.detained) p.jailTurns++;
+      p.skip--;
+      this.log(() => p.name() + t(" skips a turn", " mất lượt"));
+      this.paint();
+      await this.wait(650);
+      return;
+    }
+    if (p.pendingTrip && (await this.depart(p))) return;
+    let releaseSteps = 0;
+    while (p.detained) {
+      const options = [[L("Roll doubles", "Tung đôi"), "try"]];
+      if (this.spendable(p) >= 200)
+        options.push([() => t("Pay ", "Trả ") + money(200), "pay"]);
+      const action = await this.ask(
+        p,
+        () => p.name() + " · " + jailName() + " · " + jailProgress(p),
+        options,
+        p.cash >= 700 ? 1 : 0,
+      );
+      if (action === "pay") {
+        if (!(await this.raiseFunds(p, 200, jailName, true))) continue;
+        p.cash -= 200;
+        this.log(() => p.name() + " · " + jailName() + " −" + money(200));
+      } else {
+        releaseSteps = await this.toss();
+        if (this.dice[0] !== this.dice[1]) {
+          const served = ++p.jailTurns;
+          this.log(
+            () =>
+              p.name() +
+              " · " +
+              jailName() +
+              " " +
+              served +
+              "/" +
+              detentionLimit +
+              (served === detentionLimit
+                ? t(" · Free next turn", " · Lượt sau được ra miễn phí")
+                : ""),
+          );
+          this.paint();
+          await this.wait(800);
+          return;
+        }
+        this.log(
+          () =>
+            p.name() +
+            t(" rolled doubles and escaped", " tung đôi và thoát giam"),
+        );
+      }
+      p.detained = false;
+      p.jailTurns = 0;
+    }
+    let doubles = 0;
+    while (true) {
+      this.paint();
+      if (!automated(p) && !releaseSteps) {
+        const choices = [[L("Roll dice", "Tung xúc xắc"), "roll"]];
+        if (map === 1 && !p.debt && p.loans < 2)
+          choices.push([L("Bank loan", "Vay ngân hàng"), "loan"]);
+        if (!p.helped && p.cash > 0 && this.allies(p).length)
+          choices.push([L("Help", "Hỗ trợ"), "help"]);
+        if (count === 6 && this.owned(p).length)
+          choices.push([L("Sell", "Bán"), "sell"]);
+        const action = await this.ask(
+          p,
+          () => (doubles ? t("Doubles!", "Đôi!") : p.name()),
+          choices,
+        );
+        if (action === "help") {
+          this.aid = Math.min(p.cash, 100);
+          const ally = await this.ask(
+            p,
+            L("Support one teammate", "Hỗ trợ một đồng đội"),
+            [
+              ...this.allies(p).map((q) => [
+                () => q.name() + " · " + money(q.cash),
+                q,
+              ]),
+              [L("Cancel", "Hủy"), null],
+            ],
+          );
+          if (ally) this.support(p, ally, this.aid);
+          this.aid = null;
+          continue;
+        }
+        if (action === "sell") {
+          await this.sellAssets(
+            p,
+            null,
+            L("Sell property", "Bán tài sản"),
+            true,
+          );
+          if (this.settle()) return;
+          continue;
+        }
+        if (action === "loan") {
+          this.loanAmount = 50;
+          const amount = (await this.ask(
+            p,
+            () =>
+              t("3 rounds · Interest ", "3 lượt chung · Lãi ") +
+              loanRate(p) +
+              "%",
+            [
+              [L("Confirm loan", "Xác nhận vay"), true],
+              [L("Cancel", "Hủy"), false],
+            ],
+          ))
+            ? this.loanAmount
+            : 0;
+          this.loanAmount = null;
+          if (amount) {
+            p.cash += amount;
+            p.loans++;
+            p.debt = {
+              amount: repayment(p, amount),
+              due: this.round + 3,
+            };
+            const debt = p.debt;
+            this.log(
+              () =>
+                p.name() +
+                t(" · Loan +", " · Vay +") +
+                money(amount) +
+                t(" · Repay ", " · Trả ") +
+                money(debt.amount) +
+                t(" in round ", " lượt ") +
+                debt.due,
+            );
+          }
+          continue;
+        }
+      }
+      this.deadline = null;
+      let steps = releaseSteps || (await this.toss());
+      if (
+        !releaseSteps &&
+        p.reroll &&
+        (await this.ask(
+          p,
+          cardNames.reroll,
+          [
+            [L("Keep", "Giữ"), false],
+            [cardNames.reroll, true],
+          ],
+          steps < 6 ? 1 : 0,
+        ))
+      ) {
+        p.reroll--;
+        this.log(
+          () => p.name() + t(" used ", " dùng thẻ ") + cardNames.reroll(),
+        );
+        steps = await this.toss();
+      }
+      const rolledDouble = this.dice[0] === this.dice[1];
+      const pair = !releaseSteps && rolledDouble;
+      if (pair && ++doubles === 3) {
+        await this.jail(p);
+        return;
+      }
+      if (
+        this.element(p, 1) &&
+        (await this.ask(
+          p,
+          stoneText[1],
+          [
+            [L("Normal", "Bình thường"), false],
+            [L("+1 step", "+1 ô"), true],
+          ],
+          die() % 2,
+        ))
+      ) {
+        steps++;
+      }
+
+      await this.move(p, steps);
+      await this.land(p);
+      if (p.pendingTrip) {
+        const kind = p.pendingTrip;
+        const tripName = kind === "paid" ? specials.travel : cardNames[kind];
+        this.log(
+          () =>
+            p.name() +
+            " · " +
+            tripName() +
+            (rolledDouble
+              ? t(" · Doubles! Leave now", " · Đôi! Đi ngay")
+              : t(" · Next turn", " · Đi lượt sau")),
+        );
+        this.paint();
+        await this.wait(950);
+        if (!rolledDouble || (await this.depart(p))) return;
+      }
+      if (this.settle()) return;
+      this.paint();
+      await this.wait(760);
+      if (
+        !pair ||
+        p.skip ||
+        p.out ||
+        this.alive.length <= 1 ||
+        p.pos === this.jailIndex
+      )
+        return;
+    }
+  }
+  async run() {
+    sfx.play("start");
+    const first = this.active;
+    this.log(() => first.name() + t(" goes first", " đi trước"));
+    while (Date.now() < this.end) {
+      for (let j = 0; j < this.players.length; j++) {
+        this.turn = (this.first + j) % this.players.length;
+        const p = this.active;
+        if (p.out) continue;
+        await this.takeTurn(p);
+        if (this.done) return;
+        this.check();
+        if (this.settle()) return;
+      }
+      if (map === 3 && this.round % 2 === 0) {
+        const poor = this.alive.sort(
+          (a, b) => this.worth(a) - this.worth(b),
+        )[0];
+        poor.cash += 10;
+        this.log(() => poor.name() + " +" + money(10));
+      }
+      if (count >= 5 && this.round % 3 === 0) {
+        await this.auction();
+        if (this.settle()) return;
+      }
+      this.round++;
+      for (const p of this.alive)
+        if (p.debt?.due === this.round) {
+          const cost = p.debt.amount;
+          await this.pay(p, cost, L("Loan repayment", "Trả nợ ngân hàng"));
+          p.debt = null;
+        }
+      if (this.settle()) return;
+    }
+    this.finish();
+  }
+}
