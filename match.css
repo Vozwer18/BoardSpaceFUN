@@ -1667,3 +1667,19 @@ dialog input[type="checkbox"] {
 .logBook .spent {
   color: #b92723;
 }
+
+/* Keep labels clear of the shared corners on the sloped sides. */
+.stage.shape5 .cell.event:not(.corner) div {
+  bottom: 18%;
+  max-width: 78%;
+}
+.stage.shape6 .cell.longName div {
+  font-size: .86em;
+  padding-inline: .08em;
+}
+.stage.shape6 .cell.owned.longName div {
+  font-size: .78em;
+}
+.stage.shape6 .cell.event div {
+  font-size: .84em;
+}

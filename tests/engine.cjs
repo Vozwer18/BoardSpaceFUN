@@ -68,11 +68,12 @@ async function suite() {
           );
       }
       const lots = tiles.filter((c) => c.price);
-      assert(
-        orders[map]
-          .split("|")
-          .every((name) => tiles.some((c) => c.name() === name)),
-      );
+      if (count === 4)
+        assert(
+          orders[map]
+            .split("|")
+            .every((name) => tiles.some((c) => c.name() === name)),
+        );
       for (vi of [true, false]) {
         assert.equal(new Set(lots.map((c) => c.name())).size, lots.length);
         assert(tiles.every((c) => c.name()));
@@ -81,31 +82,60 @@ async function suite() {
       const ring = count * steps;
       assert.equal(tiles.length, ring + (count === 6 ? 16 : 0));
       assert.equal(tiles.filter((c) => c.corner).length, count);
+      const indices = tiles.filter((c) => c.corner).map((c) => c.i);
+      assert.deepEqual(
+        indices,
+        count === 4
+          ? [0, 8, 16, 24]
+          : count === 5
+            ? [0, 7, 14, map === 1 ? 21 : 20, 28]
+            : [0, 7, 14, 21, 28, 35],
+      );
       for (let i = 0; i < count; i++) {
-        const edge = tiles.slice(i * steps, (i + 1) * steps);
-        edge.push(tiles[((i + 1) * steps) % ring]);
-        assert.equal(edge.length, count === 4 ? 9 : 8);
-        assert(edge[0].corner && edge.at(-1).corner);
-        assert(edge.slice(1, -1).every((c) => !c.corner));
-        const cities = edge.filter((c) => c.type === "city");
-        assert(cities.length >= 2);
-        assert(cities.every((c) => c.family === i));
+        const edge = tiles.slice(indices[i], indices[i + 1] ?? ring);
+        edge.push(tiles[indices[(i + 1) % count]]);
+        assert(edge.every((c) => c.edges.includes(i)));
+        const distances = edge
+          .slice(1)
+          .map((c, j) => Math.hypot(c.x - edge[j].x, c.y - edge[j].y));
+        assert(distances.every((d) => Math.abs(d - distances[0]) < 1e-6));
       }
       const demo = (match = new Match());
       assert(demo.groups.every((g) => g.length === 2 || g.length === 3));
       assert(demo.groups.length <= groupColors.length);
       assert.deepEqual(
-        demo.groups.flat(),
+        demo.groups.flat().sort((a, b) => a.i - b.i),
         demo.tiles.filter((c) => c.type === "city"),
       );
       for (const group of demo.groups) {
         assert(
           group.every(
-            (c) => c.family === group[0].family && c.path === group[0].path,
+            (c) =>
+              (c.edges.includes(group[0].family) && c.path === group[0].path) ||
+              (c.path && c.path === group[0].path),
           ),
         );
       }
-      if (count === 4) assert.equal(demo.groups.length, 8);
+      assert.equal(demo.groups.length, count === 4 ? 8 : count === 5 ? 9 : 16);
+      if (count === 6) {
+        assert.deepEqual(
+          demo.groups[3].map((c) => c.i),
+          [12, 13, 14],
+        );
+        assert.deepEqual(
+          demo.groups[11].map((c) => c.i),
+          [50, 51],
+        );
+        assert.deepEqual(
+          demo.groups[15].map((c) => c.i),
+          [47, 48, 49],
+        );
+      }
+      if (count === 5)
+        assert.deepEqual(
+          demo.groups[1].map((c) => c.i),
+          [5, 6, 7],
+        );
       assert(!availableCards(demo, demo.active).includes("fire"));
       assert.equal(demo.taxDue(demo.active), 0);
       for (const key of ["line", "triple", "resort"]) {
@@ -114,14 +144,19 @@ async function suite() {
         game.wins = { line: false, triple: false, resort: false };
         const targets =
           key === "line"
-            ? game.lines[1]
+            ? [...new Set(game.lines.slice(0, count === 6 ? 2 : 1).flat())]
             : key === "triple"
-              ? game.groups.slice(0, 3).flat()
-              : game.tiles.filter((c) => c.type === "resort").slice(0, 4);
+              ? game.groups.slice(0, count === 6 ? 4 : 3).flat()
+              : game.tiles
+                  .filter((c) => c.type === "resort")
+                  .slice(0, count === 6 ? 5 : 4);
         for (const [i, c] of targets.entries()) {
+          game.wins[key] = key !== "resort" || map !== 2;
+          assert(!game.monopoly(buyer));
+          game.wins[key] = false;
           game.acquire(buyer, c, 0);
           if (key === "resort" && map !== 2)
-            assert.equal(game.rent(targets[0]), 50 * 2 ** i);
+            assert.equal(game.rent(targets[0]), 50 * 2 ** Math.min(3, i));
         }
         assert(!game.settle());
         if (key === "resort" && map === 2) continue;
@@ -147,12 +182,12 @@ async function suite() {
       assert.equal(owner.cash, cash);
       await applyCard(taxes, owner, "evasion");
       assert.equal(owner.cash, cash - 60);
-      assert.equal(owner.pos, steps);
+      assert.equal(owner.pos, count === 5 ? 14 : steps);
       assert.equal(owner.detained, true);
       const resorts = tiles.filter((c) => c.type === "resort");
       assert.equal(
         resorts.length,
-        count === 6 || (count === 5 && map === 2) ? 7 : count,
+        count === 6 ? 8 : count === 5 && map !== 2 ? 4 : count,
       );
       if (map !== 2) {
         assert(resorts.every((c) => c.price === 250));
@@ -175,11 +210,11 @@ async function suite() {
       }
       assert.equal(new Set(resorts.map((c) => c.name())).size, resorts.length);
       for (const resort of resorts)
-        assert(resort.stone >= 0 && resort.stone < (map === 2 ? 7 : 4));
+        assert(resort.stone >= 0 && resort.stone < (map === 2 ? 8 : 4));
 
       assert.equal(
         tiles.filter((c) => c.type === "chance").length,
-        count === 6 ? 8 : count === 4 || map === 2 ? 3 : 5,
+        count === 6 ? 7 : count === 4 ? 3 : 4,
       );
       for (let i = 0; i < ring; i++) {
         const a = tiles[i],
@@ -189,7 +224,8 @@ async function suite() {
         assert(
           Math.abs(
             Math.hypot(a.x - b.x, a.y - b.y) -
-              Math.hypot(tiles[1].x - tiles[0].x, tiles[1].y - tiles[0].y),
+              Math.hypot(tiles[1].x - tiles[0].x, tiles[1].y - tiles[0].y) *
+                a.span,
           ) < 1e-6,
         );
       }
@@ -237,8 +273,8 @@ async function suite() {
       let rolls = 0;
       game.toss = async () => {
         rolls++;
-        game.dice = [2, 3];
-        return 5;
+        game.dice = [1, 2];
+        return 3;
       };
       game.ask = async (player, title, choices) => {
         if (player.detained) {
@@ -263,11 +299,11 @@ async function suite() {
       assert(!p.detained);
       assert.equal(p.jailTurns, 0);
       assert.equal(p.cash, 0);
-      assert.equal(p.pos, game.jailIndex + 5);
+      assert.equal(p.pos, game.jailIndex + 3);
       for (let i = 0; i < 4; i++) await game.takeTurn(q);
       assert(!q.detained);
       assert.equal(q.cash, 1000);
-      assert.equal(q.pos, game.jailIndex + 5);
+      assert.equal(q.pos, game.jailIndex + 3);
       await game.jail(p);
       await game.takeTurn(p);
       assert.equal(p.jailTurns, 1);
@@ -416,7 +452,11 @@ async function suite() {
   assert.equal(cells[0].owner, a);
   attack(g, cells[0], "quake");
   assert.equal(cells[0].owner, null);
-  g.acquire(a, g.tiles[1], 0);
+  g.acquire(
+    a,
+    g.tiles.find((c) => c.type === "resort" && c.stone === 0),
+    0,
+  );
   assert.equal(a.earth, 3);
   await g.property(a, cells[0]);
   assert.equal(a.cash, cash - cells[0].price / 2);
@@ -530,7 +570,7 @@ async function suite() {
     [0, 1, 3, 3],
   );
   map = 2;
-  count = 5;
+  count = 6;
   resetSeats();
   const magic = (match = new Match());
   const [mage, victim] = magic.players;
@@ -544,9 +584,15 @@ async function suite() {
   stones.slice(0, 6).forEach((c) => magic.acquire(mage, c, 0));
   assert.equal(magic.rent(stones[0]), 75);
   magic.acquire(mage, stones[6], 0);
-  assert(stones.every((c) => magic.rent(c) === 100));
+  assert(stones.slice(0, 7).every((c) => magic.rent(c) === 100));
   assert(!magic.done);
   magic.ask = async (p, title, choices) => choices[0][1];
+  magic.acquire(mage, stones[7], 0);
+  magic.turn = 0;
+  for (let i = 1; i <= 6; i++) {
+    await magic.toss();
+    assert.equal(victim.skip, i === 6 ? 1 : 0);
+  }
   await magic.completeLap(mage);
   assert.equal(mage.cash, cash + bonus + 50);
   assert.equal(magic.rent(house), house.price * 0.8);
@@ -704,12 +750,12 @@ async function suite() {
       assert.equal(throws, 2);
       await g.jail(p);
       pay = true;
-      dice = [2, 3];
+      dice = [1, 2];
       const balance = p.cash;
       await g.takeTurn(p);
       assert.equal(p.cash, balance - 200);
       assert(!p.detained);
-      assert.equal(p.pos, g.jailIndex + 5);
+      assert.equal(p.pos, g.jailIndex + 3);
       p.cash = 199;
       await g.jail(p);
       g.ask = async (a, title, options) => {

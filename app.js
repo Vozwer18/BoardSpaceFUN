@@ -214,7 +214,15 @@ function home() {
         "<h2>" +
         player() +
         "</h2>" +
-        btn(t("Sign out", "Đăng xuất"), "logout()")
+        (account
+          ? "<p>@" + clean(account.username) + "</p>"
+          : btn(loginText(), "login()", "green")) +
+        btn(
+          account
+            ? t("Sign out", "Đăng xuất")
+            : t("Leave guest mode", "Thoát khách"),
+          "logout()",
+        )
       : btn(loginText(), "login()", "green") +
         '<p class="line">' +
         t("or play as guest", "hoặc chơi khách") +
@@ -280,7 +288,71 @@ async function copyLink(el, code) {
     prompt("Copy", value);
   }
 }
-function logout() {
+let account = null;
+async function accountRequest(action, data) {
+  const response = await fetch(
+    "/api/" + action,
+    data
+      ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        }
+      : {},
+  );
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  return result;
+}
+function accountError(error) {
+  const messages = {
+    invalid: t(
+      "Check username and password length.",
+      "Kiểm tra tên đăng nhập và độ dài mật khẩu.",
+    ),
+    taken: t("Username already taken.", "Tên đăng nhập đã có người dùng."),
+    credentials: t(
+      "Incorrect username or password.",
+      "Tên đăng nhập hoặc mật khẩu sai.",
+    ),
+    expired: t(
+      "Session expired. Sign in again.",
+      "Phiên đã hết hạn. Hãy đăng nhập lại.",
+    ),
+    busy: t("Try again in a minute.", "Vui lòng thử lại sau một phút."),
+  };
+  return (
+    messages[error.message] ||
+    t(
+      "Account service unavailable. Guest play is available.",
+      "Dịch vụ tài khoản chưa sẵn sàng. Bạn có thể chơi khách.",
+    )
+  );
+}
+function setAccount(value) {
+  account = value;
+  user = account?.name ?? db.player ?? "";
+  pic = account?.avatar ?? Number(db.pic || -1);
+  if (!screenView && !match && !modal.open) home();
+}
+window.addEventListener?.("load", async () => {
+  try {
+    const current = await accountRequest("session");
+    if (current && !account) setAccount(current);
+  } catch {
+    /* Standalone guest play works without an account service. */
+  }
+});
+async function logout() {
+  if (account) {
+    try {
+      await accountRequest("logout", {});
+      setAccount(null);
+    } catch (error) {
+      pop(t("Sign out", "Đăng xuất"), accountError(error));
+    }
+    return;
+  }
   user = "";
   pic = -1;
   save();
@@ -295,17 +367,52 @@ function guest(e) {
   user = e.target.elements[0].value.trim();
   if (user) save();
 }
-function login() {
+function login(register = false) {
+  const signup = t("Quick registration", "Đăng ký nhanh");
+  const title = register ? signup : loginText();
   pop(
-    logo + loginText(),
-    "<p>" +
-      t(
-        "Online accounts are coming soon. Play as a guest today.",
-        "Tài khoản trực tuyến sắp ra mắt. Bạn có thể chơi với tư cách khách.",
-      ) +
-      "</p>" +
-      btn(t("Continue as guest", "Chơi khách"), "profile()", "green"),
+    logo + title,
+    `<form id="accountForm">
+    <label>${t("Username", "Tên đăng nhập")}
+    <input name="username" autocomplete="username" maxlength="16" required pattern="[a-zA-Z0-9_]{3,16}" placeholder="${t("3–16 letters, digits or _", "3–16 ký tự A–Z, a–z, số hoặc _")}"></label>
+    <label>${t("Password", "Mật khẩu")}
+    <input name="password" type="password" required minlength="8" maxlength="128" autocomplete="${register ? "new-password" : "current-password"}" placeholder="${t("At least 8 characters", "Tối thiểu 8 ký tự")}"></label>
+    ${register ? "<label>" + t("Confirm password", "Xác nhận mật khẩu") + '<input name="confirm" required type="password" autocomplete="new-password" maxlength="128"></label>' : ""}
+    <small role="alert"></small>
+    <button class="green">${title}</button>
+    <button type="button" onclick="login(${!register})">${register ? loginText() : signup}</button>
+  </form>`,
   );
+  const form = $("#accountForm");
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const { username, password, confirm } = form.elements;
+    const warning = form.querySelector("small");
+    if (register && password.value !== confirm.value) {
+      warning.textContent = t(
+        "Passwords differ.",
+        "Mật khẩu nhập lại chưa khớp.",
+      );
+      return;
+    }
+    if (!form.isConnected) return;
+    const submit = form.querySelector(".green");
+    if (submit.disabled) return;
+    submit.disabled = true;
+    try {
+      const next = await accountRequest(register ? "register" : "login", {
+        username: username.value,
+        password: password.value,
+      });
+      form.reset();
+      modal.close();
+      setAccount(next);
+    } catch (error) {
+      warning.textContent = accountError(error);
+    } finally {
+      submit.disabled = false;
+    }
+  };
 }
 let chosen;
 function profile() {
@@ -335,7 +442,9 @@ function profile() {
       '<input required maxlength="16" value="' +
       clean(user) +
       '" placeholder="Player123"></label><p>' +
-      t("Saved on this device.", "Lưu trên thiết bị này.") +
+      (account
+        ? t("Saved to your account.", "Lưu vào tài khoản của bạn.")
+        : t("Saved on this device.", "Lưu trên thiết bị này.")) +
       "</p></div></div><hr>" +
       btn(t("Cancel", "Hủy"), "event.preventDefault();modal.close()") +
       ' <button class="green">' +
@@ -348,8 +457,22 @@ function choose(el, i) {
   $(".picked")?.classList.remove("picked");
   el.classList.add("picked");
 }
-function update(e) {
+async function update(e) {
   e.preventDefault();
+  if (account) {
+    try {
+      const next = await accountRequest("profile", {
+        name: $("dialog input").value.trim(),
+        avatar: chosen,
+      });
+      modal.close();
+      setAccount({ ...account, ...next });
+    } catch (error) {
+      if (error.message === "expired") setAccount(null);
+      pop(edit(), accountError(error));
+    }
+    return;
+  }
   user = $("dialog input").value.trim();
   pic = chosen;
   save();

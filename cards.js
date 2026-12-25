@@ -21,6 +21,10 @@ const stoneText = [
     "Light · All your elements earn 500 GEM instead of 375",
     "Quang · Tăng tiền thuê mọi nguyên tố từ 375 lên 500 GEM",
   ),
+  L(
+    "Lightning · Every 6 rolls, stun one rival for a turn. Includes doubles and rerolls.",
+    "Lôi · Cứ 6 lần tung, chọn một đối thủ mất 1 lượt. Tính cả tung đôi và tung lại.",
+  ),
 ];
 const cardNames = {
   lottery: L("Lottery win", "Trúng vé số"),

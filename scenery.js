@@ -28,12 +28,12 @@ export function polygonTile(group, c, point, dimensions, color) {
     const prev = angle - 2 * halfAngle;
     const tip = (d) => [x * (1 + d / radius), z * (1 + d / radius)];
     outline = [
-      at(prev, -half, half),
+      at(prev, -half * c.prevSpan, half),
       tip(miter),
-      at(angle, half, half),
-      at(angle, half, -half),
+      at(angle, half * c.span, half),
+      at(angle, half * c.span, -half),
       tip(-miter),
-      at(prev, -half, -half),
+      at(prev, -half * c.prevSpan, -half),
     ];
   } else
     outline = [
@@ -41,7 +41,7 @@ export function polygonTile(group, c, point, dimensions, color) {
       [1, 1],
       [1, -1],
       [-1, -1],
-    ].map(([s, d]) => at(angle, s * half, d * half));
+    ].map(([s, d]) => at(angle, s * half * c.span, d * half));
   const polygon = new T.Shape(
     outline.map(([u, v]) => new T.Vector2(x - u, v - z)),
   );

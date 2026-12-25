@@ -150,6 +150,7 @@ function createMatch(settings, seats, emit, onError) {
       tiles: g.tiles.map((c) => ({
         owner: c.owner?.i,
         level: c.level,
+        charge: c.charge || 0,
         off: c.off,
         guarded: !!c.guarded,
         festival: !!c.festival,

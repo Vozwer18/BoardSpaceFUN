@@ -5,6 +5,7 @@ const path = require("node:path");
 const { randomInt } = require("node:crypto");
 const { WebSocketServer, WebSocket } = require("ws");
 
+const { createAccounts } = require("./accounts.cjs");
 const { createRooms } = require("./rooms.cjs");
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const frameSize = 640; // 20 ms of mono PCM16 at 16 kHz
@@ -53,7 +54,11 @@ function serve(req, res) {
 
 function createServer(options) {
   const games = createRooms(options);
-  const server = http.createServer(serve);
+  const accounts = createAccounts(options?.mysqlUrl ?? process.env.MYSQL_URL);
+  const server = http.createServer((req, res) => {
+    if (req.url.startsWith("/api/")) return accounts.request(req, res);
+    serve(req, res);
+  });
   const rooms = new Map();
   const sockets = new WebSocketServer({
     noServer: true,
@@ -189,6 +194,7 @@ function createServer(options) {
   heartbeat.unref();
   server.on("close", () => {
     clearInterval(heartbeat);
+    accounts.close();
     games.close();
     sockets.close();
   });

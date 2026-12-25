@@ -83,28 +83,42 @@ const elements = [
   L("Metal", "Kim"),
   L("Dark", "Ám"),
   L("Light", "Quang"),
+  L("Lightning", "Lôi"),
 ];
 const winOptions = { line: true, triple: true, resort: true };
+const winTargets = () =>
+  count === 6
+    ? { line: 2, triple: 4, resort: 5 }
+    : { line: 1, triple: 3, resort: 4 };
 const winLabels = {
-  line: L("Line Monopoly", "Độc quyền một cạnh"),
-  triple: L("Triple Monopoly", "Độc quyền ba nhóm màu"),
+  line: () =>
+    count === 6
+      ? t("Double Line Monopoly", "Độc quyền hai cạnh")
+      : t("Line Monopoly", "Độc quyền một cạnh"),
+  triple: () =>
+    count === 6
+      ? t("Quadruple Monopoly", "Độc quyền bốn nhóm màu")
+      : t("Triple Monopoly", "Độc quyền ba nhóm màu"),
   resort: L("Resort Monopoly", "Độc quyền resort"),
   time: L("Time up · Highest net worth", "Hết giờ · Tài sản cao nhất"),
   survival: L("Last player standing", "Người cuối cùng còn lại"),
 };
 const winHints = {
-  line: L(
-    "Own every city on one outer edge.",
-    "Sở hữu mọi thành phố trên một cạnh ngoài.",
-  ),
-  triple: L(
-    "Complete 3 color groups of 2–3 cities.",
-    "Sở hữu trọn 3 nhóm màu, mỗi nhóm 2–3 thành phố.",
-  ),
-  resort: L(
-    "Own 4 resorts on any board size.",
-    "Sở hữu 4 resort trên mọi cỡ bàn.",
-  ),
+  line: () =>
+    t(
+      `Own every city on ${winTargets().line} outer ${count === 6 ? "edges" : "edge"}, including shared corners.`,
+      `Sở hữu mọi ô đất trên ${winTargets().line} cạnh ngoài, kể cả ô đất ở góc chung.`,
+    ),
+  triple: () =>
+    t(
+      `Complete ${winTargets().triple} color groups.`,
+      `Sở hữu trọn ${winTargets().triple} bộ màu.`,
+    ),
+  resort: () =>
+    t(
+      `Own ${winTargets().resort} resorts.`,
+      `Sở hữu ${winTargets().resort} resort.`,
+    ),
 };
 const groupColors = [
   "#e14f42",
@@ -125,7 +139,7 @@ const groupColors = [
   "#4578ae",
   "#a93463",
 ];
-// Number city sets in travel order. Each edge and each crossing stands alone.
+// The original four-seat board uses contiguous groups within each edge.
 // With five cities, keep the consecutive trio on its side of the gap.
 function assignGroups(tiles) {
   const routes = new Map();
@@ -185,16 +199,30 @@ function layout() {
     };
   };
   const stops = boardRoute(map, count);
+  const corners = cornerIndices(map, count);
+  // Price each crossing city like a central city on its specified outer edge.
+  const priceEdges = [
+    [0, 3, 0, 2, 0, 2, 6, 4],
+    [2, 3, 0, 3, 5, 0, 1, 6],
+  ];
+  const referenceCities = [2, 10, 17, 22, 31, 39];
   const cells = [];
   function add(a, b, j, family, path = 0) {
-    const length = path ? crossingCells - 1 : steps;
+    const length = path
+      ? crossingCells - 1
+      : (corners[family + 1] ?? ring) - corners[family];
     const u = j / length;
     const i = cells.length;
     const stop = stops[i];
     const { type } = stop;
     const name = stop.name ?? specials[type];
-    // Price crossings by their position between entry and exit, not by array index.
-    const progress = path ? a.i + u * (b.i - a.i) : i;
+    // Non-city crossings use the interpolated position between endpoints.
+    const priceEdge = path && priceEdges[path - 1][j - 1];
+    const progress = priceEdge
+      ? referenceCities[priceEdge - 1]
+      : path
+        ? a.i + u * (b.i - a.i)
+        : i;
     // A steeper rise near the end of each board. Resorts have a fixed price.
     const distance = progress / (ring - 1);
     const price =
@@ -213,6 +241,19 @@ function layout() {
       name,
       family,
       path,
+      span: path ? 1 : steps / length,
+      prevSpan:
+        j === 0
+          ? steps /
+            (family === 0
+              ? ring - corners.at(-1)
+              : corners[family] - corners[family - 1])
+          : 1,
+      edges: path
+        ? []
+        : j === 0
+          ? [(family + count - 1) % count, family]
+          : [family],
       corner: !path && j === 0,
       next: path ? (j === length - 1 ? b.i : i + 1) : (i + 1) % ring,
       prev: path ? (j === 1 ? a.i : i - 1) : (i + ring - 1) % ring,
@@ -225,8 +266,8 @@ function layout() {
     });
   }
   for (let i = 0; i < ring; i++) {
-    const k = Math.floor(i / steps),
-      j = i % steps;
+    const k = corners.findLastIndex((start) => start <= i),
+      j = i - corners[k];
     add(vertex(k), vertex(k + 1), j, k);
   }
   if (count === 6) {
@@ -242,7 +283,7 @@ function layout() {
       }
     }
   }
-  assignGroups(cells);
+  if (count === 4) assignGroups(cells);
   return cells;
 }
 function stopMatch() {
@@ -296,7 +337,7 @@ class Match {
     this.mult = 0;
     this.wins = { ...winOptions, resort: map !== 2 && winOptions.resort };
     this.lines = Array.from({ length: count }, (_, i) =>
-      this.tiles.filter((c) => c.type === "city" && !c.path && c.family === i),
+      this.tiles.filter((c) => c.type === "city" && c.edges.includes(i)),
     );
     this.groups = [];
     for (const c of this.tiles)
@@ -353,13 +394,17 @@ class Match {
     return this.groups.filter((group) => group.every((c) => c.owner === p))
       .length;
   }
+  completedLines(p) {
+    return this.lines.filter(
+      (row) => row.length && row.every((c) => c.owner === p),
+    ).length;
+  }
   monopoly(p) {
-    if (this.wins.resort && this.resorts(p) >= 4) return "resort";
-    if (this.wins.triple && this.completed(p) >= 3) return "triple";
-    if (
-      this.wins.line &&
-      this.lines.some((row) => row.length && row.every((c) => c.owner === p))
-    )
+    if (this.wins.resort && this.resorts(p) >= winTargets().resort)
+      return "resort";
+    if (this.wins.triple && this.completed(p) >= winTargets().triple)
+      return "triple";
+    if (this.wins.line && this.completedLines(p) >= winTargets().line)
       return "line";
   }
   worth(p) {
@@ -476,7 +521,32 @@ class Match {
     this.log(() => roller.name() + t(" rolled ", " tung được ") + total);
     this.paint();
     await this.wait(850, false);
+    await this.chargeLightning(roller);
     return total;
+  }
+  async chargeLightning(p) {
+    const shrine = this.element(p, 7);
+    if (!shrine) return;
+    shrine.charge = ((shrine.charge ?? 0) + 1) % 6;
+    if (shrine.charge) return;
+    const rivals = this.alive.filter((q) => !allied(p, q));
+    if (!rivals.length) return;
+    const target = await this.select(
+      p,
+      L("Lightning · Stun one opponent", "Lôi · Chọn đối thủ để gây choáng"),
+      rivals,
+    );
+    if (!target) return;
+    target.skip++;
+    sfx.play("event");
+    this.log(
+      () =>
+        p.name() +
+        " ⚡ " +
+        target.name() +
+        t(" skips one turn", " mất một lượt"),
+    );
+    this.paint();
   }
   async hop(p, to, duration = 215) {
     const from = this.tiles[p.pos];
@@ -674,12 +744,14 @@ class Match {
     // Losing the venue ends its bonus, but the next event keeps the match's progression.
     if (this.event === c) this.event = null;
     c.cursedBy = null;
+    delete c.charge;
     c.owner = null;
     c.level = 0;
     c.off = 0;
   }
   transfer(c, p) {
     const changed = c.owner !== p;
+    if (changed) delete c.charge;
     if (changed) c.guarded = false;
     c.owner = p;
     if (changed && this.monopolyGroup(c)) {

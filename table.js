@@ -315,7 +315,7 @@ function cell(g, c) {
     (c.owner && !window.models
       ? c.type === "resort"
         ? map === 2
-          ? ["🌿", "🌪", "🔥", "💧", "⚙", "☾", "☀"][c.stone]
+          ? ["🌿", "🌪", "🔥", "💧", "⚙", "☾", "☀", "⚡"][c.stone]
           : "🏝️"
         : c.level
           ? "🏠"
@@ -333,6 +333,7 @@ function cell(g, c) {
   }
   const classes = [
     c.type,
+    c.corner ? "corner" : "",
     c.price && c.name().length >= 10 ? "longName" : "",
     c.owner ? "owned" : "",
     c.cursedBy ? "cursed" : "",
@@ -541,8 +542,8 @@ function inspectTile(i) {
             .join(" · ") +
           "</p>" +
           (!c.path
-            ? t("Edge ", "Cạnh ") + (c.family + 1) + " · "
-            : t("Crossing · ", "Lối ngang · ")) +
+            ? t("Edge ", "Cạnh ") + c.edges.map((e) => e + 1).join("/") + " · "
+            : t("Crossing ", "Lối ngang ") + (3 - c.path) + " · ") +
           family
         : "") +
       (c.type === "jail" ? detentionRules() : "") +
@@ -562,6 +563,9 @@ function inspectTile(i) {
         : "") +
       (c.type === "chance" ? chanceRules() : "") +
       (map === 2 && c.type === "resort" ? stoneText[c.stone]() : "") +
+      (map === 2 && c.stone === 7 && c.owner
+        ? " ⚡ " + (c.charge || 0) + "/6"
+        : "") +
       (map === 2 && c.type === "resort" && c.stone === 5 && c.owner
         ? curseCountdown(c.owner)
         : "") +
@@ -670,11 +674,29 @@ function inspectPlayer(i) {
       specials.tax() +
       " (15%) · " +
       money(match.taxDue(p)) +
+      (match.wins.line
+        ? "<br>" +
+          winLabels.line() +
+          " · " +
+          match.completedLines(p) +
+          "/" +
+          winTargets().line
+        : "") +
       (match.wins.triple
-        ? "<br>" + winLabels.triple() + " · " + match.completed(p) + "/3"
+        ? "<br>" +
+          winLabels.triple() +
+          " · " +
+          match.completed(p) +
+          "/" +
+          winTargets().triple
         : "") +
       (match.wins.resort
-        ? "<br>" + winLabels.resort() + " · " + match.resorts(p) + "/4"
+        ? "<br>" +
+          winLabels.resort() +
+          " · " +
+          match.resorts(p) +
+          "/" +
+          winTargets().resort
         : "") +
       "</p>" +
       match

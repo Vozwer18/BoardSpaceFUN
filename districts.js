@@ -634,7 +634,7 @@ export function district(kit, c, map) {
   }
 }
 
-// Earth, Wind, Fire, Water, Metal, Dark, Light
+// Earth, Wind, Fire, Water, Metal, Dark, Light, Lightning
 function shrine(part, id, disk, b) {
   const color = [
     "#82dc23",
@@ -644,6 +644,7 @@ function shrine(part, id, disk, b) {
     "#ffb728",
     "#a247f8",
     "#ffd443",
+    "#92f4ff",
   ][id];
   const stone = [
     "#a89168",
@@ -653,6 +654,7 @@ function shrine(part, id, disk, b) {
     "#596073",
     "#492562",
     cream,
+    "#372778",
   ][id];
   const trim = id === 5 ? "#d09aff" : gold;
   const orb = (x, y, z, r, col) => part("orb", col, x, y, z, r, r, r);
@@ -779,6 +781,14 @@ function shrine(part, id, disk, b) {
       part("arc", color, 0, 5.65, 0.21, 0.83, 1.08, 1.59, 3.66);
       for (const j of both)
         part("gem", color, j * 1.27, 4.32, 0, 0.16, 0.57, 0.16);
+      break;
+    case 7:
+      for (const [x, y] of [
+        [0.27, 4.1],
+        [-0.27, 2.67],
+      ])
+        part("gem", color, x, y, 0, 0.45, 1.21, 0.4, -0.52);
+      b(gold, 0, 3.37, 0, 1.51, 0.29, 0.56);
       break;
     case 6:
       orb(0, 3.4, 0, 0.91, color);

@@ -1,6 +1,6 @@
 # BoardSpaceFUN
 
-City Fortune (Cờ tỷ phú) hỗ trợ chơi tại máy và chơi online trong phòng riêng. Mỗi phòng dùng một trong bốn bản đồ, có 4–6 ghế và hỗ trợ bot. Tên hiển thị do người chơi tự chọn. Bản thử chưa có tài khoản xác thực hoặc bảng xếp hạng máy chủ.
+City Fortune (Cờ tỷ phú) hỗ trợ chơi tại máy và chơi online trong phòng riêng. Mỗi phòng dùng một trong bốn bản đồ, có 4–6 ghế và hỗ trợ bot. Tên hiển thị do người chơi tự chọn. Có thể chơi khách hoặc đăng ký bằng tên đăng nhập và mật khẩu. Xem [hướng dẫn MySQL và Render](database/README.md) để bật tài khoản.
 
 ## Chạy thử
 

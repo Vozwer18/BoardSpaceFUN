@@ -787,3 +787,23 @@ aside:first-child {
 .seat:not(:has(.addBot)) {
   display: block;
 }
+
+#accountForm, #accountForm label {
+  display: grid;
+  text-align: left;
+  gap: .48em;
+}
+#accountForm {
+  width: min(22rem, 76vw);
+  gap: .94em;
+}
+#accountForm small {
+  color: #a12226;
+}
+#accountForm small:empty {
+  display: none;
+}
+#accountForm input {
+  min-width: 0;
+  width: 100%;
+}
