@@ -135,18 +135,17 @@ function createMatch(settings, seats, emit, onError) {
       rolling: !!g.rolling,
       hasRolled: g.hasRolled,
       rollTime: g.rollTime,
+      destination: g.destination ?? null,
       drawing: g.drawing || null,
       card: label(g.card),
       event: g.event?.i,
       mult: g.mult,
       wins: g.wins,
       stock: g.stock,
-      players: g.players.map(
-        ({ name, trail, previousRollIndex, ...stats }) => ({
-          ...stats,
-          name: name(),
-        }),
-      ),
+      players: g.players.map(({ name, trail, recentTotals, ...stats }) => ({
+        ...stats,
+        name: name(),
+      })),
       tiles: g.tiles.map((c) => ({
         owner: c.owner?.i,
         level: c.level,

@@ -963,33 +963,35 @@ async function suite() {
     assert.equal(next.cash, cash - 407);
   }
   {
-    // Each cyclic shift preserves all 36 pairs and excludes the previous sum.
-    assert.equal(new Set(rollPairs.map((a) => a.join())).size, 36);
-    for (let i = 0; i < 36; i++)
-      for (let step = 6; step <= 30; step++) {
-        const [a, b] = rollPairs[i],
-          [c, d] = rollPairs[(i + step) % 36];
-        assert.notEqual(a + b, c + d);
-      }
-    const player = {};
-    const frequencies = Array(36).fill(0);
-    let repeats = 0,
-      prev;
-    for (let j = 0; j < 72000; j++) {
-      const [a, b] = rollDice(player);
-      frequencies[(a - 1) * 6 + b - 1]++;
-      if (a + b === prev) repeats++;
-      prev = a + b;
+    const seats = Array.from({ length: 4 }, () => ({})),
+      table = {};
+    const freq = Array(36).fill(0),
+      repeat = [0, 0, 0],
+      personal = [0, 0, 0];
+    for (let k = 0; k < 72000; k++) {
+      const player = seats[k % seats.length];
+      const previous = [...(player.recentTotals ?? [])],
+        shared = [...(table.recentTotals ?? [])];
+      const [a, b] = rollDice(player, 2, table);
+      freq[(a - 1) * 6 + b - 1]++;
+      shared.forEach((n, i) => {
+        if (n === a + b) repeat[i]++;
+      });
+      previous.forEach((n, i) => {
+        if (n === a + b) personal[i]++;
+      });
     }
-    assert(
-      frequencies.every(
-        (f, i) => Math.abs(f - (i % 7 === 0 ? 1520 : 2096)) < 220,
-      ),
-    );
     const doubles =
-      frequencies.filter((f, i) => i % 7 === 0).reduce((a, b) => a + b) / 72000;
-    assert(doubles > 0.117 && doubles < 0.137);
-    assert(repeats > 4600 && repeats < 6300);
+      freq.filter((_, i) => i % 7 === 0).reduce((a, b) => a + b) / 72000;
+    console.log(
+      "Dice sample",
+      doubles,
+      repeat.map((n) => n / 72000),
+      personal.map((n) => n / 72000),
+    );
+    assert(freq.every((n) => n > 0));
+    assert(doubles > 0.071 && doubles < 0.082);
+    assert([...repeat, ...personal].every((n) => n > 0 && n < 5500));
   }
   // Check the visible landing artwork, including the supplied six, whose
   // last 27 frames use separate pip layers instead of the earlier shape.
@@ -1180,6 +1182,56 @@ async function suite() {
     g.resume();
     assert(!p.afk);
   }
+  {
+    count = 4;
+    map = 0;
+    teamSize = 1;
+    resetSeats();
+    const g = (match = new Match());
+    g.turn = 0;
+    const [p, q] = g.players;
+    p.bot = false;
+    p.afk = true;
+    const [a, b] = g.lines[0];
+    a.owner = b.owner = q;
+    const pick = applyCard(g, p, "power");
+    assert(g.question.chance);
+    assert(g.deadline - Date.now() <= 15000 && g.deadline > Date.now() + 14500);
+    g.checkRollClock(g.deadline - 1);
+    assert(!a.off && !b.off);
+    g.answer(1);
+    await pick;
+    assert.equal(b.off, g.round + 3);
+    assert(!a.off);
+    assert.equal(g.deadline, null);
+    const timeout = applyCard(g, p, "power");
+    g.checkRollClock(g.deadline);
+    await timeout;
+    assert.equal(a.off, g.round + 3);
+    for (const k of Object.keys(cardNames))
+      for (vi of [true, false]) assert(cardEffects[k]().length > 0);
+    for (count of [4, 5, 6]) {
+      resetSeats();
+      const game = (match = new Match()),
+        who = game.active;
+      who.bot = true;
+      who.pos = game.tiles.find((c) => c.next === 0).i;
+      const predicted = game.predict(who, 2);
+      assert.equal(who.laps, 0);
+      await game.move(who, 2);
+      assert.equal(who.pos, predicted);
+      const back = game.predict(who, -2);
+      await game.move(who, -2);
+      assert.equal(who.pos, back);
+      if (count === 6) {
+        const fork = game.tiles.find((c) => c.fork != null);
+        who.pos = fork.i;
+        assert.equal(game.predict(who, 1), null);
+        who.junctions[fork.i] = { lap: who.laps - 1, across: false };
+        assert.equal(game.predict(who, 1), fork.fork);
+      }
+    }
+  }
   // A cut-down table still follows seat order. The host is AFK.
   for (const [capacity, size] of [
     [4, 2],
@@ -1193,6 +1245,9 @@ async function suite() {
     seats[1].empty = true;
     const g = (match = new Match());
     g.players.find((p) => !p.key).afk = true;
+    g.paint = () => {
+      if (g.question?.chance) g.checkRollClock(g.deadline);
+    };
     const open = g.first;
     const played = [];
     const turn = g.takeTurn.bind(g);

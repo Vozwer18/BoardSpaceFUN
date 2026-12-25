@@ -18,14 +18,18 @@ Mở [localhost:3000](http://localhost:3000). Biến môi trường `PORT` thay 
 
 ## Sâm lốc
 
-Vào **Trò chơi bài → Sâm lốc**, chọn 4 hoặc 5 ghế, mức cược 10–50.000 xu/lá. Chủ bàn dùng nút +/− Máy ở từng ghế. Có thể bắt đầu từ hai người kể cả máy. Khách chơi thử. Tài khoản đăng nhập có thể chọn chơi thử hoặc tính xu. Bàn tính xu yêu cầu số dư tối thiểu bằng 60 lần mức cược cho 4 ghế hoặc 80 lần cho 5 ghế. Một tài khoản chỉ tham gia một bàn tính xu cùng lúc.
+Vào **Trò chơi bài → Sâm lốc**, chọn 4 hoặc 5 ghế, mức cược 10–50.000 xu/lá. Chủ bàn dùng nút +/− Máy ở từng ghế. Có thể bắt đầu từ hai người kể cả máy. Khách chơi thử. Tài khoản đăng nhập có thể chọn chơi thử hoặc tính xu. Bàn tính xu yêu cầu số dư tối thiểu bằng 20 lần mức cược mỗi lá cho cả hai cỡ bàn. Một tài khoản chỉ tham gia một bàn tính xu cùng lúc.
 
 - **Danh sách bàn** cập nhật mỗi 4 giây. Chọn bàn 4 hoặc 5 ghế, chơi thử hoặc tính xu. Số ghế đã dùng bao gồm máy và ghế đang được giữ khi mất kết nối. Số máy ghi riêng. Bấm **Vào** để chọn một bàn còn chỗ.
 - **Vào nhanh** chọn bàn công khai phù hợp còn ghế với mức cược thấp nhất trong bộ lọc. Nếu bằng cược thì ưu tiên bàn đông hơn. Kiểm tra mức cược trước khi bấm **Sẵn sàng**.
 - **Vào bằng mã phòng** nhận 8 ký tự, có thể kèm dấu gạch ngang. Bấm mã trong sảnh hoặc trong ván để sao chép. Bỏ chọn **Hiển thị trong danh sách bàn** lúc tạo để chỉ chia sẻ mã hoặc liên kết với bạn bè.
 - **Trò chuyện thoại** nối vào đúng bàn, giữ cuộc gọi khi bắt đầu ván. Bấm tai nghe để quản lý mic và loa.
 
-Máy chủ chia mỗi người 10 lá, chỉ gửi bài riêng tới đúng ghế và cho 10 giây báo Sâm. Mỗi lượt có 15 giây. Có thể dùng **Gợi ý**, chọn từng lá rồi **Đánh bài** hoặc **Bỏ lượt**. Xem **Luật chơi** để biết cách tính xu. Máy đánh thay khi quá giờ hoặc rời bàn giữa ván. Kết quả vẫn được tính vào ví nếu rời bàn tính xu.
+- **Xem** giữ ghế ở bàn đang chơi. Người xem không thấy bài trên tay người khác và sẽ được chia bài từ ván tiếp theo. Bấm ảnh người chơi để xem số xu của tài khoản. Chủ bàn có thể mời người khác ra, có hiệu lực khi ván đang chơi kết thúc.
+- **Sẵn sàng** ngay trên kết quả để chơi tiếp. Ván mới bắt đầu sau 7 giây hoặc sớm hơn nếu mọi người đã sẵn sàng. Người thắng đi trước nếu không ai báo Sâm. Nếu họ rời bàn, quyền này chuyển cho người kế tiếp theo thứ tự ghế.
+- **Thanh toán** giới hạn tổng tiền trả của mỗi người ở số dư đầu ván. Nếu thiếu xu, chia theo tỷ lệ các khoản phải trả và ưu tiên phần dư lớn nhất khi làm tròn đến xu nguyên. Người thiếu mức tối thiểu sẽ rời bàn trước ván mới.
+
+Máy chủ chia mỗi người 10 lá, chỉ gửi bài riêng tới đúng ghế và cho 10 giây báo Sâm. Sảnh có thể bắt đầu từ A–2–3 hoặc 2–3–4 và kéo dài. Sảnh kết thúc bằng A cao nhất, K–A–2 không hợp lệ. Mỗi lượt có 15 giây. Có thể dùng **Gợi ý**, chọn từng lá rồi **Đánh bài** hoặc **Bỏ lượt**. Xem **Luật chơi** để biết cách tính xu. Máy đánh thay khi quá giờ hoặc rời bàn giữa ván. Kết quả vẫn được tính vào ví nếu rời bàn tính xu.
 
 ## Bạn bè và lời mời
 
@@ -37,7 +41,9 @@ Sau khi đăng nhập, mở **Bạn bè**, nhập tên đăng nhập của bạn
 2. Bấm **Mời bạn** để mời nhanh hoặc sao chép liên kết. Người khác cũng có thể chọn **Vào phòng** rồi nhập mã 8 ký tự. Chỉ chia sẻ mã với nhóm của bạn.
 3. Chọn ghế trống và linh vật. Chủ phòng có thể chỉnh luật, thêm hoặc bớt bot. Chỉnh luật sẽ yêu cầu mọi người xác nhận lại.
 4. Khi có ít nhất hai bên đối đầu và tất cả khách đều **Sẵn sàng**, chủ phòng bấm **Bắt đầu**. Ghế trống có thể để nguyên. Khi ván đã bắt đầu, chỉ người có ghế mới có thể kết nối lại.
-5. Máy chủ quản lý xúc xắc, thời gian, lượt, thẻ cơ hội, giao dịch, đấu giá và kết quả. Mỗi người tự chọn VI hoặc EN. Quá 15 giây chưa tung xúc xắc, máy chơi thay. Các lựa chọn khác có tối đa 30 giây, riêng thao tác trước khi tung dùng chung thời gian tung. Chạm vào màn hình để lấy lại quyền chơi.
+5. Máy chủ quản lý xúc xắc, thời gian, lượt, thẻ cơ hội, giao dịch, đấu giá và kết quả. Mỗi người tự chọn VI hoặc EN. Quá 15 giây chưa tung xúc xắc, máy chơi thay. Mỗi lựa chọn trên thẻ Cơ hội có 15 giây riêng, kể cả khi máy đang chơi thay. Các lựa chọn khác có tối đa 30 giây, riêng thao tác trước khi tung dùng chung thời gian tung. Chạm vào màn hình để lấy lại quyền chơi.
+
+Xác suất tung đôi là 23/300 (khoảng 7,67%). Nếu tổng điểm trùng một trong ba lần tung gần nhất của bạn hoặc của bàn, máy lấy lại kết quả một lần trong cùng loại đôi hoặc không đôi. Mũi tên đánh dấu ô đích sau khi tung. Nếu cần chọn nhánh, mũi tên xuất hiện khi đã xác định được đường đi.
 
 Nếu mất mạng, trình duyệt tự kết nối lại. Tải lại **cùng thẻ** sẽ dùng thông tin ghế trong `sessionStorage`. Máy chủ giữ ghế 90 giây sau khi phát hiện ngắt kết nối. Đồng hồ ván vẫn chạy. Khi người chơi chủ động rời hoặc hết hạn giữ ghế, ghế trống trở lại ở sảnh hoặc bot tiếp quản trong ván. Quyền chủ phòng được chuyển cho người còn lại. Phòng đóng khi không còn người chơi thật.
 

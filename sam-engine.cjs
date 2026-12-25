@@ -11,9 +11,23 @@ function white(hand) {
   if (combo(hand)) return "straight";
   return null;
 }
+// Compare complete deals, never favoring a specific seat.
+function strength(hand) {
+  const counts = Array(13).fill(0);
+  for (const c of hand) counts[rank(c)]++;
+  return counts.reduce(
+    (score, n, i) =>
+      score +
+      (n ? n * i + (n - 1) * 5 + (counts[i - 1] && counts[i - 2] ? 4 : 0) : 0),
+    0,
+  );
+}
 function deal(count, rng = randomInt) {
   // Draw this gate exactly once per table, then condition the shuffle on it.
   const target = rng(200) === 0 ? 1 : 0;
+  let best,
+    spread = Infinity,
+    samples = 0;
   for (;;) {
     const deck = Array.from({ length: 52 }, (_, i) => i);
     for (let i = 51; i > 0; i--) {
@@ -24,7 +38,15 @@ function deal(count, rng = randomInt) {
       deck.slice(10 * i, 10 * i + 10).sort((a, b) => a - b),
     );
     const types = hands.map(white);
-    if (types.filter(Boolean).length === target) return { hands, types };
+    if (types.filter(Boolean).length !== target) continue;
+    if (target) return { hands, types };
+    const scores = hands.map(strength);
+    const gap = Math.max(...scores) - Math.min(...scores);
+    if (gap < spread) {
+      best = { hands, types };
+      spread = gap;
+    }
+    if (++samples === 3) return best;
   }
 }
 function penalty(cards) {
@@ -33,20 +55,62 @@ function penalty(cards) {
     : cards.reduce((sum, c) => sum + (rank(c) === 12 ? 5 : 1), 0);
 }
 
-function createSam(settings, seats, send, settle, draw = deal) {
+// Cap each payer at their opening wallet. Largest remainders allocate whole
+// coins deterministically, including when cuts and final penalties overlap.
+function distribute(transfers, players, balances, stake) {
+  for (const p of players) p.delta = 0;
+  for (const p of players) {
+    const claims = transfers.filter((v) => v.from === p.i);
+    const units = claims.reduce((s, v) => s + v.multiple, 0);
+    const budget = Math.min(units * stake, balances.get(p.i) ?? Infinity);
+    let left = budget;
+    for (const v of claims) {
+      v.amount = Math.floor((budget * v.multiple) / units);
+      left -= v.amount;
+    }
+    claims.sort(
+      (a, b) =>
+        ((budget * b.multiple) % units) - ((budget * a.multiple) % units),
+    );
+    for (let j = 0; j < left; j++) claims[j].amount++;
+    p.delta -= budget;
+    for (const v of claims) players.find((q) => q.i === v.to).delta += v.amount;
+  }
+}
+function createSam(
+  settings,
+  seats,
+  send,
+  settle,
+  draw = deal,
+  { first, onDone } = {},
+) {
   const id = randomUUID(),
     indices = seats.flatMap((p, i) => (p ? [i] : []));
   const { hands, types } = draw(indices.length);
   const members = indices.map((i) => seats[i]);
-  const players = indices.map((i, k) => ({ i, hand: hands[k], delta: 0 }));
+  const balances = new Map(
+    indices.map((i) => [
+      i,
+      settings.practice || seats[i].bot ? Infinity : seats[i].balance,
+    ]),
+  );
+  const players = indices.map((i, k) => ({
+    i,
+    name: members[k].name,
+    pic: members[k].pic,
+    hand: hands[k],
+    delta: 0,
+  }));
   const transfers = [],
     passed = new Set(),
     declined = new Set();
   let phase = "declare",
     serial = 0,
-    turn = indices[randomInt(indices.length)],
+    turn = indices.includes(first) ? first : indices[randomInt(indices.length)],
     caller = null,
     pile = [],
+    history = [],
     leader = null,
     chain = 0,
     result = null,
@@ -62,6 +126,7 @@ function createSam(settings, seats, send, settle, draw = deal) {
       turn,
       caller,
       pile,
+      history,
       leader,
       chain,
       result,
@@ -71,6 +136,8 @@ function createSam(settings, seats, send, settle, draw = deal) {
       remaining: Math.max(0, deadline - Date.now()) || 0,
       players: players.map((p) => ({
         i: p.i,
+        name: p.name,
+        pic: p.pic,
         delta: p.delta,
         count: p.hand.length,
         hand: p.i === i || phase === "done" ? p.hand : undefined,
@@ -78,13 +145,13 @@ function createSam(settings, seats, send, settle, draw = deal) {
     };
   }
   function broadcast() {
-    for (const i of indices) send(i, snapshot(i));
+    seats.forEach((p, i) => {
+      if (p && !p.bot) send(i, snapshot(i));
+    });
   }
   function pay(from, to, multiple, why) {
-    const amount = multiple * settings.stake;
-    players.find((p) => p.i === from).delta -= amount;
-    players.find((p) => p.i === to).delta += amount;
     transfers.push({ from, to, multiple, why });
+    distribute(transfers, players, balances, settings.stake);
   }
   function finish(winner, reason, pattern) {
     clearTimeout(timer);
@@ -118,12 +185,15 @@ function createSam(settings, seats, send, settle, draw = deal) {
     async function save() {
       try {
         if (!settings.practice) await settle(summary);
-        phase = "done";
-        broadcast();
       } catch (e) {
         console.error("Sam settlement", id, e.code);
         if (!stopped) timer = setTimeout(save, 3000);
+        return;
       }
+      if (stopped) return;
+      phase = "done";
+      broadcast();
+      onDone?.(result);
     }
     save();
   }
@@ -168,11 +238,9 @@ function createSam(settings, seats, send, settle, draw = deal) {
       cards.every((c) => p.hand.includes(c))
     ) {
       p.hand = p.hand.filter((c) => !cards.includes(c));
-      if (caller !== null && caller !== i) {
-        finish(i, "caught");
-        return true;
-      }
+
       if (
+        caller === null &&
         cards.length === 4 &&
         combo(cards).kind === 4 &&
         pile.length &&
@@ -181,8 +249,17 @@ function createSam(settings, seats, send, settle, draw = deal) {
         chain++;
         pay(leader, i, chain === 1 ? 8 : chain * 5, "cut");
       }
+      if (pile.length) history = [pile, ...history.slice(0, 1)];
       pile = [...cards].sort((a, b) => a - b);
+      if (combo(pile).kind === 0 && rank(pile.at(-1)) === 12) {
+        const low = rank(pile.at(-2)) === 11 ? 2 : 1;
+        pile = pile.slice(-low).concat(pile.slice(0, -low));
+      }
       leader = i;
+      if (caller !== null && caller !== i) {
+        finish(i, "caught");
+        return true;
+      }
       if (!p.hand.length && caller === null) {
         finish(i, "out");
         return true;
@@ -197,6 +274,7 @@ function createSam(settings, seats, send, settle, draw = deal) {
         return true;
       }
       pile = [];
+      history = [];
       leader = null;
       passed.clear();
       chain = 0;
@@ -205,6 +283,7 @@ function createSam(settings, seats, send, settle, draw = deal) {
     return true;
   }
   return {
+    id,
     snapshot,
     answer,
     start() {
@@ -226,4 +305,4 @@ function createSam(settings, seats, send, settle, draw = deal) {
     },
   };
 }
-module.exports = { deal, white, penalty, createSam };
+module.exports = { distribute, deal, white, penalty, createSam };

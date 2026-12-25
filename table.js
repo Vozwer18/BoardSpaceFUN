@@ -1082,6 +1082,8 @@ Object.assign(Match.prototype, {
       prompt +
       "</div>";
     const dye = colors[this.active.i];
+    const target = this.tiles[this.destination];
+    const point = target && projectLot(target);
     main.innerHTML =
       (count >= 5
         ? '<div class="landscape world' + map + '" aria-hidden="true"></div>'
@@ -1098,6 +1100,9 @@ Object.assign(Match.prototype, {
       polygon +
       ')"></div>' +
       this.tiles.map((c) => cell(this, c)).join("") +
+      (point
+        ? `<svg class="landingArrow" viewBox="0 0 32 36" style="${toScreen(point.x, point.z)}" role="img" aria-label="${target.name()}"><path d="M10 3h12v12h7L16 33 3 15h7Z" fill="var(--dye)" stroke="#fff8ce" stroke-width="3" stroke-linejoin="round"/></svg>`
+        : "") +
       '<div class="tableCenter ' +
       (this.drawing || this.card || (q && !isRoll) ? "decision" : "") +
       '"><div class="diceBox ' +
@@ -1108,7 +1113,7 @@ Object.assign(Match.prototype, {
       this.dice.map(cube).join("") +
       "</div>" +
       (this.drawing
-        ? fortuneDraw(this)
+        ? ""
         : this.card
           ? '<div class="ticket">' +
             (Object.values(cardNames).includes(this.card) ? chanceIcon : "✦ ") +
@@ -1131,6 +1136,11 @@ Object.assign(Match.prototype, {
             )
             .join("")) +
       "</div>" +
+      (this.drawing
+        ? '<div class="fortuneOverlay" role="status">' +
+          fortuneDraw(this) +
+          "</div>"
+        : "") +
       (this.notice
         ? '<div id="bankruptcy" role="alert">' + this.notice.text() + "</div>"
         : "") +

@@ -12,26 +12,23 @@ function randomIndex(limit) {
   return sample[0] % limit;
 }
 const die = () => 1 + randomIndex(6);
-const rollPairs = Array.from({ length: 36 }, (_, i) => [
-  1 + Math.floor(i / 6),
-  1 + (i % 6),
-]).sort(([a, b], [c, d]) => a + b - c - d);
-function rollDice(player, size = 2) {
+function rollDice(player, size = 2, table = null) {
   if (size === 1) return [die()];
-  // The longest equal-total run has six entries. A random cyclic offset
-  // of 6..30 guarantees a different sum, while preserving uniform pair
-  // frequencies. Only use this on one in three rolls per player.
-  const previous = player.previousRollIndex;
-  const index =
-    previous !== undefined && randomIndex(3) === 0
-      ? (previous + 6 + randomIndex(25)) % 36
-      : randomIndex(36);
-  player.previousRollIndex = index;
-  // Redirect 24% of doubles uniformly across the other five faces.
-  // Each die stays fair, while P(doubles) falls from 1/6 to 0.76/6.
-  const [a, b] = rollPairs[index];
-  if (a === b && randomIndex(25) < 6)
-    return [a, 1 + ((a + randomIndex(5)) % 6)];
+  // 23/300 = 7.67%. Decide the category once so repeat suppression
+  // cannot change the probability of earning an extra turn.
+  const pair = randomIndex(3) === 0 && randomIndex(100) < 23;
+  const recent = (player.recentTotals ??= []);
+  const shared = table ? (table.recentTotals ??= []) : [];
+  let a, b;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    a = die();
+    b = pair ? a : 1 + ((a + randomIndex(5)) % 6);
+    if (!recent.includes(a + b) && !shared.includes(a + b)) break;
+  }
+  for (const history of [recent, shared]) {
+    history.unshift(a + b);
+    history.length = Math.min(3, history.length);
+  }
   return [a, b];
 }
 const stopped = Symbol("stopped");
@@ -429,16 +426,17 @@ class Match {
     );
     this.check();
   }
-  async ask(p, title, choices, bot = 0, form = null) {
+  async ask(p, title, choices, bot = 0, form = null, chance = false) {
     this.check();
     if (!choices.length) {
       this.log(L("No valid target", "Không có mục tiêu phù hợp"));
       return null;
     }
-    if (automated(p)) return choices[bot]?.[1] ?? choices[0][1];
-    if (["roll", "try"].includes(choices[0][1]))
+    if (p.bot || (p.afk && !chance)) return choices[bot]?.[1] ?? choices[0][1];
+    if (chance) this.deadline = Date.now() + 15000;
+    else if (["roll", "try"].includes(choices[0][1]))
       this.deadline ??= Date.now() + 15000;
-    this.question = { p, title, choices, form, bot };
+    this.question = { p, title, choices, form, bot, chance };
     const result = await new Promise((resolve, reject) => {
       this.cancel = () => reject(stopped);
       this.answer = (i) => {
@@ -455,7 +453,8 @@ class Match {
           )
             return;
         }
-        if (result === "roll" || result === "try") this.deadline = null;
+        if (chance || result === "roll" || result === "try")
+          this.deadline = null;
         this.question = null;
         this.cancel = null;
         this.answer = null;
@@ -472,6 +471,14 @@ class Match {
     if (!this.deadline || !q || q.p !== this.active || this.deadline > now)
       return;
     this.deadline = null;
+    if (q.chance) {
+      this.log(
+        () =>
+          q.p.name() +
+          t(" · Time up, automatic choice", " · Hết giờ, máy chọn thay"),
+      );
+      return this.answer(q.bot);
+    }
     const p = q.p;
     p.afk = true;
     this.log(
@@ -491,7 +498,7 @@ class Match {
         this.log(() => p.name() + t(" · Back in control", " · Đã trở lại"));
       }
   }
-  async select(p, title, options) {
+  async select(p, title, options, chance = false) {
     return this.ask(
       p,
       title,
@@ -500,13 +507,16 @@ class Match {
         o,
       ]),
       Math.floor(Math.random() * options.length),
+      null,
+      chance,
     );
   }
   get speed() {
     return db.fast === "yes" && automated(this.active);
   }
-  async toss(size = 2) {
-    this.dice = rollDice(this.active, size);
+  async toss(size = 2, doubles = 0) {
+    this.destination = null;
+    this.dice = rollDice(this.active, size, this);
     this.rollTime = 3000;
     this.rolling = true;
     this.paint();
@@ -518,6 +528,12 @@ class Match {
     this.hasRolled = true;
     const total = this.dice.reduce((a, b) => a + b);
     const roller = this.active;
+    const pair = this.dice[0] === this.dice[1];
+    if (!roller.detained || pair)
+      this.destination =
+        pair && doubles === 2
+          ? this.jailIndex
+          : this.predict(roller, size === 1 ? -total : total);
     this.log(() => roller.name() + t(" rolled ", " tung được ") + total);
     this.paint();
     await this.wait(850, false);
@@ -615,7 +631,33 @@ class Match {
     this.paint();
     return across ? c.fork : c.next;
   }
+  // Simulate only known paths. At a new junction wait for the player's choice.
+  predict(p, steps, cross = false) {
+    let at = p.pos,
+      laps = p.laps;
+    for (let i = 0; i < Math.abs(steps); i++) {
+      const c = this.tiles[at];
+      if (steps < 0) {
+        at = p.trail.at(-1 - i) ?? c.prev;
+        continue;
+      }
+      if (c.fork != null) {
+        const across =
+          cross || junctionDirection({ junctions: p.junctions, laps }, c);
+        if (across === undefined) return null;
+        at = across ? c.fork : c.next;
+        cross = false;
+      } else at = c.next;
+      if (at === 0) laps++;
+    }
+    return at;
+  }
   async move(p, steps, cross = false) {
+    const destination = this.predict(p, steps, cross);
+    if (destination !== this.destination) {
+      this.destination = destination;
+      this.paint();
+    }
     for (let j = 0; j < Math.abs(steps); j++) {
       const c = this.tiles[p.pos];
       if (steps < 0) {
@@ -625,10 +667,15 @@ class Match {
       let to = c.next;
       if (c.fork != null) {
         to = await this.leaveJunction(p, c, cross);
+        if (this.destination == null) {
+          this.destination = this.predict(p, steps - j, cross);
+          this.paint();
+        }
         cross = false;
       }
       await this.forwardStep(p, to);
     }
+    this.destination = null;
   }
   element(p, stone) {
     return (
@@ -681,7 +728,7 @@ class Match {
     c.cursedBy = p;
     this.log(() => p.name() + t(" cursed ", " nguyền ") + c.name());
   }
-  async startBonus(p) {
+  async startBonus(p, chance = false) {
     const eligible = this.owned(p).filter(
       (c) => c.type === "city" && c.level >= 1 && c.level < 3,
     );
@@ -698,6 +745,9 @@ class Match {
         "Xuất phát · Nâng miễn phí lên cấp 3",
       ),
       offers,
+      0,
+      null,
+      chance,
     );
     if (!c) return;
     c.level = 3;
@@ -708,6 +758,7 @@ class Match {
     await this.hop(p, i);
   }
   async jail(p) {
+    this.destination = null;
     if (p.pos !== this.jailIndex) await this.jump(p, this.jailIndex);
     p.pendingTrip = null;
     if (!p.detained || p.escape) p.jailTurns = 0;
@@ -939,7 +990,7 @@ class Match {
   eventSites(p) {
     return this.owned(p).filter((c) => c.type === "city");
   }
-  async hostEvent(p) {
+  async hostEvent(p, chance = false) {
     sfx.play("event");
     const cities = this.eventSites(p);
     if (!cities.length) {
@@ -960,6 +1011,8 @@ class Match {
       eventName,
       cities.map((c) => [() => c.name() + " +" + bonus + "×", c]),
       Math.floor(Math.random() * cities.length),
+      null,
+      chance,
     );
     if (!cities.includes(site) || site.owner !== p) return;
     this.mult = bonus;
@@ -1030,6 +1083,8 @@ class Match {
       () => specials.travel() + " · " + money(cost),
       choices,
       Math.floor(Math.random() * choices.length),
+      null,
+      free,
     );
     if (!c) return;
     if (!(await this.raiseFunds(p, cost, specials.travel, true))) return;
@@ -1049,7 +1104,7 @@ class Match {
     await this.land(p);
     return true;
   }
-  async land(p) {
+  async land(p, chance = false) {
     const c = this.tiles[p.pos];
     this.log(() => p.name() + " → " + c.name());
     this.paint();
@@ -1062,7 +1117,7 @@ class Match {
     if (c.price) return this.property(p, c);
     switch (c.type) {
       case "start":
-        return this.startBonus(p);
+        return this.startBonus(p, chance);
       case "chance":
         return drawCard(this, p);
       case "event":
@@ -1455,7 +1510,7 @@ class Match {
         }
       }
       this.deadline = null;
-      let steps = releaseSteps || (await this.toss());
+      let steps = releaseSteps || (await this.toss(2, doubles));
       if (
         !releaseSteps &&
         p.reroll &&
@@ -1467,13 +1522,15 @@ class Match {
             [cardNames.reroll, true],
           ],
           steps < 6 ? 1 : 0,
+          null,
+          true,
         ))
       ) {
         p.reroll--;
         this.log(
           () => p.name() + t(" used ", " dùng thẻ ") + cardNames.reroll(),
         );
-        steps = await this.toss();
+        steps = await this.toss(2, doubles);
       }
       const rolledDouble = this.dice[0] === this.dice[1];
       const pair = !releaseSteps && rolledDouble;

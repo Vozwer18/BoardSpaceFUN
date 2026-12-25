@@ -15,8 +15,14 @@ const samRules = (() => {
       high = r.at(-1);
     if (r[0] === high) return { kind: n, high };
     if (n < 3) return null;
-    if (n === 3 && r.join() === "0,11,12") return { kind: 0, high: 0 };
-    if (high === 12 || !r.every((v, i) => v === r[0] + i)) return null;
+    // With a 2, only A-2-3… and 2-3-4… are legal.
+    if (high === 12) {
+      const low = r.at(-2) === 11 ? 2 : 1;
+      return r.slice(0, -low).every((v, i) => v === i)
+        ? { kind: 0, high: n - low - 1 }
+        : null;
+    }
+    if (!r.every((v, i) => v === r[0] + i)) return null;
     return { kind: 0, high };
   }
   function beats(cards, pile) {
@@ -50,7 +56,7 @@ const samRules = (() => {
     combo,
     beats,
     hint,
-    minimum: (count, stake) => 20 * (count - 1) * stake,
+    minimum: (count, stake) => 20 * stake,
   };
 })();
 if (typeof module !== "undefined") module.exports = samRules;

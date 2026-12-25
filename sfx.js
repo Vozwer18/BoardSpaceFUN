@@ -69,6 +69,24 @@ const sfx = (() => {
       context?.state !== "running"
     )
       return;
+    if (key === "ting") {
+      const now = context.currentTime;
+      for (const hz of [1046.5, 2093]) {
+        const tone = context.createOscillator(),
+          gain = context.createGain();
+        tone.frequency.value = hz;
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(
+          hz < 2000 ? 0.11 : 0.035,
+          now + 0.009,
+        );
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+        tone.connect(gain).connect(master);
+        tone.start(now);
+        tone.stop(now + 0.5);
+      }
+      return;
+    }
     if (key === "step") {
       // Leave space between taps on long journeys and accelerated bot turns.
       if (context.currentTime - lastStep < 0.14) return;

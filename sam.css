@@ -416,6 +416,7 @@
   text-align: left;
 }
 .samPlaying {
+  position: relative;
   grid-template-rows: auto 1fr auto;
   gap: 0.4rem;
   padding: 0.65rem;
@@ -641,16 +642,32 @@
   opacity: 0.58;
   cursor: default;
 }
+.handSummary {
+  position: absolute;
+  inset: 0;
+  background: #001e16a8;
+  z-index: 2;
+  color: var(--green);
+  display: grid;
+  justify-items: center;
+  align-items: safe center;
+  overflow: auto;
+  padding-block: 0.6em;
+}
 .samReport {
   width: min(90vw, 34em);
-  padding: 1.4em;
+  padding: 1em;
+  max-height: calc(100dvh - max(125px, 7vw));
+  overflow: auto;
 }
 .samReport h1 {
   margin: 0.3em 0;
 }
 .samReceipt {
   font-size: 0.86em;
-  padding: 1em 0;
+  padding: 0.65em 0;
+  max-height: 13dvh;
+  overflow: auto;
 }
 .negative {
   color: #b12a30;
@@ -810,5 +827,66 @@
   .box .coinLine:has([data-wallet]) {
     font-size: 1.08em;
     gap: 0.35em;
+  }
+}
+button.samOpponent,
+button.seatProfile {
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  border: none;
+  padding: 0;
+}
+.samOpponent:hover .avatar,
+.seatProfile:hover .avatar {
+  outline: 2px solid #ffca42;
+}
+.samStack {
+  display: grid;
+  justify-items: center;
+  align-items: start;
+}
+.samStack .samPile {
+  grid-area: 1/1;
+  position: relative;
+  align-self: start;
+}
+.samStack .past {
+  filter: grayscale(1) brightness(0.79);
+  animation: none;
+  margin-top: calc(var(--cw) * 0.36);
+  padding-left: calc(var(--cw) * 0.45);
+}
+.samStack .past:has(+ .past) {
+  margin-top: calc(var(--cw) * 0.72);
+  padding-left: calc(var(--cw) * 0.9);
+  filter: grayscale(1) brightness(0.62);
+}
+.samStack .past .playingCard span:last-child {
+  visibility: visible;
+  transform: none;
+  top: auto;
+  bottom: 5%;
+  left: 6%;
+  right: auto;
+  line-height: 1;
+}
+.samStack .past .playingCard span:last-child br {
+  display: none;
+}
+.samStack .past .playingCard em {
+  display: none;
+}
+.samStack .samPile {
+  --cw: min(6vw, 8vh, 4.5rem);
+}
+@media (max-width: 680px) {
+  .samStack .samPile {
+    --cw: min(9vw, 7vh);
+    flex-wrap: nowrap;
+    padding-left: 0;
+  }
+  .samStack .samPile .playingCard + .playingCard {
+    margin-left: calc(-0.55 * var(--cw));
   }
 }

@@ -9,6 +9,10 @@ const online = (() => {
     retry,
     attempt = 0;
   const errors = {
+    4014: L(
+      "The host removed you from the table",
+      "Chủ bàn đã mời bạn ra khỏi bàn",
+    ),
     4013: L(
       "No matching table with a free seat. Try another filter or create one.",
       "Chưa có bàn trống phù hợp. Hãy đổi bộ lọc hoặc tạo bàn.",
@@ -334,7 +338,9 @@ const online = (() => {
           tag +
           "</div>" +
           (p
-            ? face(p.pic) +
+            ? (isSam && !you
+                ? btn(face(p.pic), "online.profile(" + i + ")", "seatProfile")
+                : face(p.pic)) +
               "<strong>" +
               clean(p.name) +
               (you ? t(" · You", " · Bạn") : "") +
@@ -480,6 +486,7 @@ const online = (() => {
       "hasRolled",
       "rollTime",
       "drawing",
+      "destination",
       "mult",
       "stock",
       "wins",
@@ -553,7 +560,13 @@ const online = (() => {
     if (g.rolling && !wasRolling) g.awaitDice();
   }
   function exit() {
-    if (!room?.playing || match?.done || sam.done) return home();
+    if (
+      !room?.playing ||
+      match?.done ||
+      sam.done ||
+      room.seats[room.self]?.watching
+    )
+      return home();
     pop(
       t("Leave match?", "Rời ván chơi?"),
       "<p>" +
@@ -621,9 +634,39 @@ const online = (() => {
     get audio() {
       return room ? { game: auth.code, token: auth.token } : null;
     },
+    profile(i) {
+      const p = room?.seats[i];
+      if (!p) return;
+      const coins =
+        p.balance == null
+          ? p.bot
+            ? t("Bot", "Máy")
+            : t("Guest", "Khách")
+          : coinAmount(p.balance) + t(" coins", " xu");
+      const kick = room.host === room.self && !p.bot && room.self !== i;
+      pop(
+        clean(p.name),
+        face(p.pic) +
+          "<p>" +
+          coins +
+          "</p>" +
+          (p.kicked
+            ? t("Leaving after this hand", "Rời bàn sau ván này")
+            : kick
+              ? btn(
+                  room.playing && !sam.done
+                    ? t("Remove after hand", "Mời ra sau ván")
+                    : t("Remove", "Mời ra khỏi bàn"),
+                  "online.kick(" + i + ");modal.close()",
+                  "green",
+                )
+              : ""),
+      );
+    },
     bot: (slot) => send("bot", { slot }),
     move: (slot) => send("move", { slot }),
-    ready: () => send("ready"),
+    ready: (id) => send("ready", { id }),
+    kick: (slot) => send("kick", { slot }),
     start: () => send("start"),
     again: () => send("again"),
   };

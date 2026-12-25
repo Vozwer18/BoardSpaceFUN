@@ -65,6 +65,119 @@ const cardNames = {
   sale: L("Half-price buyout", "Đại hạ giá"),
   cross: L("Cross the board", "Đi hết lối ngang"),
 };
+// The same localized instruction appears on the ticket and in the log.
+const cardEffects = {
+  lottery: () => "+" + money(20),
+  refund: L(
+    "Recover your last tax payment",
+    "Nhận lại khoản thuế đã đóng gần nhất",
+  ),
+  free: L("Skip the next rent payment", "Miễn lần trả tiền thuê tiếp theo"),
+  escape: L(
+    "Automatically escape the next detention",
+    "Tự động thoát lần giam tiếp theo",
+  ),
+  travel: L(
+    "Choose a free or own lot next turn, immediately on doubles",
+    "Lượt sau chọn ô trống hoặc của bạn. Tung đôi đi ngay",
+  ),
+  shield: L(
+    "Protect one of your properties from one attack",
+    "Chọn một ô của bạn để chặn một lần tấn công",
+  ),
+  birthday: () =>
+    t("Each other player pays you ", "Mỗi người khác trả bạn ") + money(2),
+  tax: L("Pay 15% of property value", "Nộp 15% giá trị tài sản cố định"),
+  speed: () => "−" + money(10),
+  crash: () => "−" + money(30),
+  evasion: () =>
+    "−" +
+    money(60) +
+    t(" and go directly to detention", " và đi thẳng tới ô giam"),
+  jail: () => t("Go directly to ", "Đi thẳng tới ") + jailName(),
+  fire: L(
+    "Lower an enemy house by one level",
+    "Chọn nhà đối thủ để hạ một cấp",
+  ),
+  quake: L(
+    "Clear one rival city and its buildings",
+    "Chọn một thành phố của đối thủ để xóa quyền sở hữu và công trình",
+  ),
+  buy: L(
+    "Choose a rival property to buy at land price",
+    "Chọn ô đối thủ để mua lại theo giá đất",
+  ),
+  pay: () =>
+    t("Choose a rival to receive ", "Chọn đối thủ để trả ") + money(10),
+  give: L(
+    "Choose your property and the rival who receives it",
+    "Chọn ô của bạn rồi chọn đối thủ nhận ô",
+  ),
+  power: L(
+    "Choose a rival city to block rent for 3 rounds",
+    "Chọn thành phố đối thủ để ngừng thu tiền thuê trong 3 lượt chung",
+  ),
+  half: L("Pay half of your next rent", "Chỉ trả một nửa tiền thuê lần tới"),
+  start: L(
+    "Collect a lap bonus and upgrade an eligible house",
+    "Nhận thưởng vòng và nâng một nhà cấp 1 hoặc 2 lên cấp 3 nếu có",
+  ),
+  world: L(
+    "Visit the event next turn, immediately on doubles",
+    "Đến ô sự kiện lượt sau. Tung đôi đi ngay",
+  ),
+  reroll: L("Keep this ticket to reroll once", "Giữ thẻ để tung lại một lần"),
+  back: L(
+    "Roll one die and move back that many spaces",
+    "Tung một xúc xắc và lùi theo số điểm",
+  ),
+  stimulus: () => t("Everyone gets ", "Mỗi người nhận ") + money(5),
+  visit: L(
+    "Travel to Hanoi without resolving the lot",
+    "Đến Hà Nội, bỏ qua hiệu ứng ô",
+  ),
+  theft: L("Lose 10% of net worth", "Mất 10% tổng tài sản ròng"),
+  bus: () =>
+    t("Move 1–3 spaces either way for ", "Tiến hoặc lùi 1–3 ô với giá ") +
+    money(3),
+  sell: L(
+    "Choose one property to sell at full value",
+    "Chọn một ô bán cho ngân hàng theo giá gốc cả đất và nhà",
+  ),
+  trap: L(
+    "Choose a tile to send its next visitor to jail",
+    "Chọn ô đặt bẫy đưa người dừng chân tiếp theo vào ô giam",
+  ),
+  magic: L(
+    "Choose a tile to downgrade adjacent rival houses",
+    "Chọn một ô để hạ một cấp nhà đối thủ hai bên",
+  ),
+  freeze: L("Choose a rival to miss one turn", "Chọn đối thủ mất một lượt"),
+  tower: L(
+    "Move to the festival and choose your host city",
+    "Đến lễ hội và chọn thành phố của bạn để tổ chức",
+  ),
+  remove: L(
+    "Choose one property to sell for 3× its value",
+    "Chọn một ô bán với giá gấp ba giá trị tài sản",
+  ),
+  accuse: L(
+    "Choose a rival to send directly to jail",
+    "Chọn đối thủ để đưa thẳng vào ô giam",
+  ),
+  exam: () =>
+    t("Each other player pays the host ", "Mỗi người khác trả chủ ô sự kiện ") +
+    money(5),
+  sale: L(
+    "Choose a rival property to buy at half land price",
+    "Chọn ô đối thủ để mua với nửa giá đất",
+  ),
+  cross: L(
+    "Choose an entrance and travel across the board",
+    "Chọn lối vào và đi hết đường ngang",
+  ),
+};
+const ticketText = (key) => () => cardNames[key]() + " · " + cardEffects[key]();
 function makeDeck() {
   const common =
     "lottery refund free escape travel shield birthday tax speed crash evasion jail fire quake buy pay give half start world reroll back stimulus".split(
@@ -223,7 +336,7 @@ async function drawCard(g, p) {
     sfx.play("shake");
     await g.wait(1350, false);
     g.drawing = adverse.has(key) ? "bad" : "good";
-    g.card = cardNames[key];
+    g.card = ticketText(key);
     sfx.play("card");
   } else {
     g.card = L(
@@ -234,7 +347,7 @@ async function drawCard(g, p) {
   const title = g.card;
   g.log(() => p.name() + " · ✦ " + title());
   g.paint();
-  await g.wait(1650, false);
+  await g.wait(key ? 2700 : 1650, false);
   g.drawing = null;
   g.card = null;
   if (key) await applyCard(g, p, key);
@@ -242,13 +355,16 @@ async function drawCard(g, p) {
 async function applyCard(g, p, key) {
   const title = cardNames[key],
     others = g.alive.filter((q) => q !== p);
+  const decision = ticketText(key);
   const opponent = () =>
     g.select(
       p,
-      title,
+      decision,
       others.filter((q) => !allied(p, q)),
+      true,
     );
-  const target = (filter) => g.select(p, title, g.tiles.filter(filter));
+  const target = (filter) =>
+    g.select(p, decision, g.tiles.filter(filter), true);
   const enemy = (c) => c.owner && !allied(c.owner, p);
   function credit(amount, lot) {
     p.cash += amount;
@@ -315,7 +431,7 @@ async function applyCard(g, p, key) {
       return g.jail(p);
     case "start":
       await g.advanceTo(p, 0);
-      return g.land(p);
+      return g.land(p, true);
     case "visit": {
       const dest = g.tiles.find((c) => c.mausoleum);
       g.log(() => p.name() + " · " + title() + " → " + dest.name());
@@ -412,7 +528,7 @@ async function applyCard(g, p, key) {
       if (g.spendable(p) < 3) break;
       const steps = await g.ask(
         p,
-        () => title() + " · " + money(3),
+        decision,
         [
           [L("Pass", "Bỏ qua"), 0],
           ...[-3, -2, -1, 1, 2, 3].map((n) => [
@@ -421,6 +537,8 @@ async function applyCard(g, p, key) {
           ]),
         ],
         4,
+        null,
+        true,
       );
       if (steps) {
         if (!(await g.raiseFunds(p, 3, title, true))) break;
@@ -452,7 +570,7 @@ async function applyCard(g, p, key) {
     }
     case "tower":
       await g.advanceTo(p, g.tiles.find((c) => c.type === "event").i);
-      return g.hostEvent(p);
+      return g.hostEvent(p, true);
     case "trap": {
       const c = await target((c) => !c.trap && c.type !== "jail");
       if (c && !(c.guarded && g.blocked(c))) {
@@ -489,7 +607,7 @@ async function applyCard(g, p, key) {
     }
     case "cross": {
       const paths = g.tiles.filter((c) => c.fork != null);
-      const entry = await g.select(p, title, paths);
+      const entry = await g.select(p, decision, paths, true);
       if (entry) {
         await g.advanceTo(p, entry.i);
         await g.move(p, crossingCells - 1, true);

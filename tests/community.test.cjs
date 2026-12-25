@@ -125,6 +125,13 @@ test(
       return { ws, ...(await response) };
     }
     const sam = { game: "sam", stake: 50000, count: 5, listed: true };
+    await accounts.settle({
+      id: randomUUID(),
+      players: [
+        { id: b.playerId, delta: -5201 },
+        { id: a.playerId, delta: 5201 },
+      ],
+    });
     assert.equal((await open(b, sam)).closed, 4012);
     const city = {
       map: 0,
@@ -149,7 +156,14 @@ test(
       ws.send(JSON.stringify({ type: "leave" }));
       await once(ws, "close");
     }
-    const cheap = await open(a, { ...sam, stake: 10 });
+    await accounts.settle({
+      id: randomUUID(),
+      players: [
+        { id: b.playerId, delta: 1 },
+        { id: a.playerId, delta: -1 },
+      ],
+    });
+    const cheap = await open(a, sam);
     const matched = await open(b, null, true);
     assert.equal(matched.code, cheap.code);
     assert.ok(matched.code);

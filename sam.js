@@ -3,11 +3,16 @@ const sam = (() => {
     room,
     clock,
     end,
+    nextAt,
     selection = [],
     active = false;
   const ranks = "3 4 5 6 7 8 9 10 J Q K A 2".split(" ");
   const name = (i) =>
-    clean(room.seats[i]?.name || t("Player ", "Người chơi ") + (i + 1));
+    clean(
+      state.players.find((p) => p.i === i)?.name ||
+        room.seats[i]?.name ||
+        t("Player ", "Người chơi ") + (i + 1),
+    );
   const summary = (s) =>
     (s.practice ? t("Practice", "Chơi thử") : t("Coin table", "Bàn tính xu")) +
     " · " +
@@ -41,7 +46,7 @@ const sam = (() => {
       </select>
       ${btn(icon("zap") + t("Quick join", "Vào nhanh"), "sam.quick()", "samGold")}
      </div>
-     <small>${t("Quick join picks the lowest eligible stake. Confirm with Ready in the lobby.", "Vào nhanh chọn mức cược phù hợp thấp nhất. Bấm Sẵn sàng tại bàn để chơi.")}</small>
+     <small>${t("Quick join picks the lowest eligible open table. Watch reserves a seat for the next hand.", "Vào nhanh chọn mức cược phù hợp thấp nhất. Bấm Xem để giữ ghế và chơi từ ván sau.")}</small>
      <div class="tableHead"><span>${t("Room code", "Mã phòng")}</span><span>${t("Players", "Người")}</span><span>${t("Coins/card", "Xu/lá")}</span><span></span></div>
      <div id="samTables" aria-live="polite">${t("Loading…", "Đang tải…")}</div>
      <div class="samByCode">${btn(icon("door-open") + t("Join with code", "Vào bằng mã phòng"), "online.enter('')")}${btn(t("Refresh", "Làm mới"), "sam.refreshTables()")}</div>
@@ -82,9 +87,8 @@ const sam = (() => {
       const content =
         visible
           .map((s) => {
-            const blocked = s.playing
-              ? t("Playing", "Đang chơi")
-              : s.count === s.occupied
+            const blocked =
+              s.count === s.occupied
                 ? t("Full", "Đã đầy")
                 : !s.practice && !account
                   ? t("Sign in", "Cần đăng nhập")
@@ -92,7 +96,7 @@ const sam = (() => {
                       social.balance < samRules.minimum(s.count, s.stake)
                     ? t("Low balance", "Thiếu xu")
                     : "";
-            return `<div class="tableItem"><strong>${s.code.slice(0, 4)}-${s.code.slice(4)}</strong><span>${s.occupied}/${s.count}${s.bots ? "<small>" + s.bots + t(" bots", " máy") + "</small>" : ""}</span><span>${coinAmount(s.stake)}</span>${blocked ? "<small>" + blocked + "</small>" : btn(t("Join", "Vào"), "online.joinTable({type:'join',code:'" + s.code + "'})", "green")}</div>`;
+            return `<div class="tableItem"><strong>${s.code.slice(0, 4)}-${s.code.slice(4)}</strong><span>${s.occupied}/${s.count}${s.bots ? "<small>" + s.bots + t(" bots", " máy") + "</small>" : ""}</span><span>${coinAmount(s.stake)}</span>${blocked ? "<small>" + blocked + "</small>" : btn(s.playing ? t("Watch", "Xem") : t("Join", "Vào"), "online.joinTable({type:'join',code:'" + s.code + "'})", "green")}</div>`;
           })
           .join("") ||
         `<div class="noTables">${icon("spade")}<strong>${t("No tables yet", "Chưa có bàn phù hợp")}</strong>${t("Change the filters or start a new table.", "Đổi bộ lọc hoặc tạo bàn mới để mời bạn bè.")}</div>`;
@@ -198,8 +202,8 @@ const sam = (() => {
             "Mỗi người nhận 10 lá. Đánh lẻ, đôi, bộ ba, tứ quý hoặc sảnh từ 3 lá. Chặn bằng bộ cùng loại, cùng độ dài và cao hơn. Không so chất.",
           ),
           t(
-            "3 is lowest, 2 is highest. A–2–3 is the lowest run. Other runs stop at A. Pass to sit out until the next lead.",
-            "3 nhỏ nhất, 2 lớn nhất. A–2–3 là sảnh thấp nhất. Các sảnh khác chỉ đến A. Bỏ lượt thì chờ vòng đánh mới.",
+            "3 is lowest, 2 is highest. Runs may start with A–2–3… or 2–3–4… and rank highest ending in A. No K–A–2. Pass to sit out until the next lead.",
+            "3 nhỏ nhất, 2 lớn nhất. Sảnh có thể bắt đầu bằng A–2–3… hoặc 2–3–4… Sảnh kết thúc bằng A lớn nhất. Không có K–A–2. Bỏ lượt thì chờ vòng đánh mới.",
           ),
           t(
             "First to empty their hand wins. Each remaining card costs 1×, each 2 costs 5×. A full hand costs 15× in total.",
@@ -218,8 +222,8 @@ const sam = (() => {
             "Thắng trắng (0,5% mỗi ván) thu ×20 mỗi người. Điều kiện là tứ quý heo, 5 đôi, 3 bộ ba, sảnh 10 lá hoặc đồng màu.",
           ),
           t(
-            "You have 15 seconds per turn. A bot plays on timeout or after leaving. Coin tables require 60× for 4 seats and 80× for 5 seats.",
-            "Mỗi lượt có 15 giây. Máy đánh thay khi hết giờ hoặc rời ván. Bàn tính xu cần đủ ×60 cho 4 ghế hoặc ×80 cho 5 ghế.",
+            "You have 15 seconds per turn. A bot plays on timeout or after leaving. Entry requires 20×. Losses are capped at your opening balance and split proportionally. The winner leads next. New hand in 7s or when everyone is ready.",
+            "Mỗi lượt có 15 giây. Máy đánh thay khi hết giờ hoặc rời ván. Vào bàn cần ×20. Đền tối đa số dư đầu ván, chia theo tỷ lệ. Người thắng đi trước. Ván mới bắt đầu sau 7 giây hoặc khi tất cả sẵn sàng.",
           ),
         ]
           .map((x) => "<p>" + x + "</p>")
@@ -238,19 +242,32 @@ const sam = (() => {
     } else if (data.pile.length && state.leader !== data.leader)
       sfx.play(data.chain ? "purchase" : "card");
     if (data.phase === "done" && state?.phase !== "done") {
-      sfx.play(data.result.winner === r.self ? "win" : "loss");
+      modal.close();
+      if (data.players.some((p) => p.i === r.self))
+        sfx.play(data.result.winner === r.self ? "win" : "loss");
       social.refresh();
     }
     if (data.serial !== state?.serial) selection = [];
+    if (
+      data.phase === "play" &&
+      data.turn === r.self &&
+      data.serial !== state?.serial
+    )
+      sfx.play("ting");
     state = data;
     room = r;
+    nextAt = Date.now() + (r.nextIn ?? 0);
     screenView = render;
     end = Date.now() + data.remaining;
     clearInterval(clock);
     render();
-    if (!data.result) clock = setInterval(tick, 250);
+    clock = setInterval(tick, 250);
   }
   function tick() {
+    const next = $("#nextHand");
+    if (next)
+      next.textContent =
+        Math.max(0, Math.ceil((nextAt - Date.now()) / 1000)) + "s";
     const el = $("#samTime");
     if (el)
       el.textContent = Math.max(0, Math.ceil((end - Date.now()) / 1000)) + "s";
@@ -288,6 +305,11 @@ const sam = (() => {
     });
   }
   function actions() {
+    if (!mine())
+      return t(
+        "Watching · You join next hand",
+        "Đang xem · Bạn sẽ chơi từ ván sau",
+      );
     if (state.phase === "declare")
       return state.declined.includes(room.self)
         ? t("Waiting for declarations…", "Đang chờ báo Sâm…")
@@ -309,10 +331,14 @@ const sam = (() => {
         : state.passed.includes(i)
           ? t("Passed", "Bỏ lượt")
           : count + t(" cards", " lá");
-    return `<div class="samOpponent ${position} ${state.phase === "play" && state.turn === i ? "onTurn" : ""}">${face(room.seats[i]?.pic ?? -1)}<strong>${name(i)}</strong><small>${status}</small><div class="samBacks" aria-hidden="true">${Array.from({ length: count }, (_, j) => '<span style="--j:' + (j - (count - 1) / 2) + '"></span>').join("")}</div></div>`;
+    return `<button onclick="online.profile(${i})" class="samOpponent ${position} ${state.phase === "play" && state.turn === i ? "onTurn" : ""}">${face(room.seats[i]?.pic ?? -1)}<strong>${name(i)}</strong><small>${status}</small><div class="samBacks" aria-hidden="true">${Array.from({ length: count }, (_, j) => '<span style="--j:' + (j - (count - 1) / 2) + '"></span>').join("")}</div></button>`;
   }
   function report() {
     const { result, transfers, players, phase } = state;
+    const seat = room.seats[room.self];
+    const short =
+      !room.settings.practice &&
+      seat.balance < samRules.minimum(room.settings.count, room.settings.stake);
     const reasons = {
       sam: t("Successful Sâm", "Báo Sâm thành công"),
       caught: t("Sâm blocked", "Bắt Sâm"),
@@ -329,21 +355,19 @@ const sam = (() => {
       straight: t("10-card run", "Sảnh 10 lá"),
     };
     return `<div class="panel samReport"><small>${summary(room.settings)}</small><h1>${name(result.winner)} · ${reasons[result.reason]}</h1>${patterns[result.pattern] || ""}
- ${players.map((p) => '<div class="friendRow">' + face(room.seats[p.i]?.pic ?? -1) + "<div>" + name(p.i) + "<small>" + (p.hand || []).map((id) => ranks[samRules.rank(id)] + "♠♣♦♥"[id % 4]).join(" ") + '</small></div><strong class="' + (p.delta < 0 ? "negative" : "") + '">' + (p.delta > 0 ? "+" : "") + coinAmount(p.delta) + "</strong></div>").join("")}
- <div class="samReceipt">${transfers.map((v) => name(v.from) + " → " + name(v.to) + " · " + (v.why === "out" ? t("Cards left", "Bài còn lại") : reasons[v.why]) + " ×" + v.multiple + " · " + coinAmount(v.multiple * room.settings.stake)).join("<br>")}</div>
- ${phase === "saving" ? t("Saving results…", "Đang lưu kết quả…") : btn(t("Exit", "Thoát"), "sam.menu()") + " " + (online.host ? btn(t("Back to lobby", "Về sảnh chờ"), "online.again()", "green") : t("Waiting for host", "Chờ chủ phòng"))}</div>`;
+ ${players.map((p) => '<div class="friendRow">' + face(p.pic ?? -1) + "<div>" + name(p.i) + "<small>" + (p.hand || []).map((id) => ranks[samRules.rank(id)] + "♠♣♦♥"[id % 4]).join(" ") + '</small></div><strong class="' + (p.delta < 0 ? "negative" : "") + '">' + (p.delta > 0 ? "+" : "") + coinAmount(p.delta) + "</strong></div>").join("")}
+ <div class="samReceipt">${transfers.map((v) => name(v.from) + " → " + name(v.to) + " · " + (v.why === "out" ? t("Cards left", "Bài còn lại") : reasons[v.why]) + " ×" + v.multiple + " · " + coinAmount(v.amount) + (v.amount < v.multiple * room.settings.stake ? t(" (limited)", " (thiếu xu)") : "")).join("<br>")}</div>
+ ${phase === "saving" ? t("Saving results…", "Đang lưu kết quả…") : btn(t("Exit", "Thoát"), "sam.menu()") + " " + (short ? t("Insufficient coins for the next hand", "Không đủ xu cho ván sau") : seat?.ready ? "✓ " + t("Ready", "Sẵn sàng") : btn(t("Ready", "Sẵn sàng"), "sam.ready()", "green"))}
+ ${room.nextIn != null ? "<p>" + t("Next hand in ", "Ván mới sau ") + '<strong id="nextHand"></strong> · ' + room.seats.filter((p) => p?.ready).length + "/" + room.seats.filter(Boolean).length + " " + t("ready", "sẵn sàng") + "</p>" : ""}</div>`;
   }
   function render() {
-    main.className = "samWorld" + (state.result ? "" : " samPlaying");
-    if (state.result) {
-      main.innerHTML = report();
-      return;
-    }
+    main.className = "samWorld samPlaying";
     const self = room.self,
       ix = state.players.findIndex((p) => p.i === self);
-    const others = state.players
-      .slice(ix + 1)
-      .concat(state.players.slice(0, ix));
+    const others =
+      ix < 0
+        ? state.players
+        : state.players.slice(ix + 1).concat(state.players.slice(0, ix));
     const positions = [
       [],
       ["north"],
@@ -352,28 +376,68 @@ const sam = (() => {
       ["west", "northLeft", "northRight", "east"],
     ][others.length];
     const center = state.pile.length
-      ? '<div class="samPile">' +
+      ? '<div class="samStack">' +
+        state.history
+          .slice()
+          .reverse()
+          .map(
+            (cards) =>
+              '<div class="samPile past">' +
+              cards.map((c) => card(c, false, true)).join("") +
+              "</div>",
+          )
+          .join("") +
+        '<div class="samPile">' +
         state.pile.map((c) => card(c)).join("") +
-        "</div><small>" +
+        "</div></div><small>" +
         name(state.leader) +
         (state.chain ? " · ×" + state.transfers.at(-1).multiple : "") +
         "</small>"
       : '<div class="feltMark">♠ ♥ ♦ ♣<br>Sâm lốc</div>';
-    main.innerHTML = `<div class="samTop">${btn(room.code.slice(0, 4) + "-" + room.code.slice(4) + " " + icon("copy"), "online.copyCode()", "inGameCode")}<span>${summary(room.settings)}${room.settings.practice ? "" : ' · <span class="coin">★</span> <span data-wallet>' + coinAmount(social.balance || 0) + "</span>"}</span>${btn(t("Rules", "Luật chơi"), "sam.rules()")}</div>
- <div class="felt"><div class="opponents">${others.map((p, i) => opponent(p, positions[i])).join("")}</div>
+    main.innerHTML = `<div class="samTop">${btn(room.code.slice(0, 4) + "-" + room.code.slice(4) + " " + icon("copy"), "online.copyCode()", "inGameCode")}<span>${summary(room.settings)}${room.settings.practice ? "" : ' · <span class="coin">★</span> <span data-wallet>' + coinAmount(social.balance || 0) + "</span>"}</span><div><button aria-label="${t("Players", "Người chơi")}" onclick="sam.roster()">${icon("users-round")}</button>${btn(t("Rules", "Luật chơi"), "sam.rules()")}</div></div>
+ <div class="felt" ${state.result ? "inert" : ""}><div class="opponents">${others.map((p, i) => opponent(p, positions[i])).join("")}</div>
  <div class="samCenter">${center}</div>
- <div class="samSelf">${face(room.seats[self].pic)}${name(self)}${state.caller !== null ? " · " + t("Declared by ", "Báo Sâm · ") + name(state.caller) : ""} <span id="samTime"></span></div>
- <div class="samHand">${mine()
-   .hand.map((c) => card(c, true))
+ <div class="samSelf">${face(room.seats[self].pic)}${clean(room.seats[self].name)}${state.caller !== null ? " · " + t("Declared by ", "Báo Sâm · ") + name(state.caller) : ""} <span id="samTime"></span></div>
+ <div class="samHand">${(mine()?.hand || [])
+   .map((c) => card(c, true))
    .join("")}</div></div>
- <div class="samActions">${actions()}</div>`;
+ ${state.result ? '<div class="handSummary">' + report() + "</div>" : '<div class="samActions">' + actions() + "</div>"}`;
     tick();
     highlight();
   }
   return {
+    ready: () => online.ready(state.id),
+    roster() {
+      pop(
+        t("Players", "Người chơi"),
+        room.seats
+          .map((p, i) =>
+            p
+              ? "<p>" +
+                btn(
+                  face(p.pic) +
+                    clean(p.name) +
+                    (p.watching ? t(" · Watching", " · Đang xem") : "") +
+                    (p.kicked ? t(" · Leaving", " · Sắp rời bàn") : ""),
+                  "online.profile(" + i + ")",
+                ) +
+                "</p>"
+              : "",
+          )
+          .join(""),
+      );
+    },
     sync(r) {
       if (state) {
+        if (r.seats[r.self]?.kicked && !room.seats[r.self]?.kicked)
+          online.notice(
+            t(
+              "The host will remove you after this hand",
+              "Chủ bàn sẽ mời bạn ra khi hết ván",
+            ),
+          );
         room = r;
+        nextAt = Date.now() + (r.nextIn ?? 0);
         render();
       }
     },
