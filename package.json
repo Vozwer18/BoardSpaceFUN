@@ -6,7 +6,7 @@
   },
   "scripts": {
     "start": "node server.cjs",
-    "test": "node tests/engine.cjs && node --test tests/voice.test.cjs"
+    "test": "node tests/engine.cjs && node --test tests/*.test.cjs"
   },
   "dependencies": {
     "ws": "8.23.4"

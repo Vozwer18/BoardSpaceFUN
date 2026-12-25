@@ -68,7 +68,20 @@ const voice = (() => {
   function render() {
     const s = session;
     let content;
-    if (!s) {
+    if (!s && online.active) {
+      content =
+        '<p class="voiceHint">' +
+        t(
+          "Only players in this game room can listen. Your microphone starts muted.",
+          "Chỉ người trong phòng chơi này mới có thể nghe. Mic sẽ tắt khi bạn vào.",
+        ) +
+        "</p>" +
+        btn(
+          t("Join voice chat", "Vào phòng thoại"),
+          "voice.connect(false)",
+          "green joinAudio",
+        );
+    } else if (!s) {
       content =
         '<form id="voiceForm"><label>' +
         t("Your name", "Tên của bạn") +
@@ -100,22 +113,29 @@ const voice = (() => {
         btn(t("Cancel", "Hủy"), "voice.leave()");
     } else {
       content =
-        '<div class="voiceInvite"><strong>' +
-        s.code.slice(0, 5) +
-        "-" +
-        s.code.slice(5) +
-        "</strong>" +
-        btn(
-          icon("copy") + t("Copy link", "Chép liên kết"),
-          "voice.copyInvite()",
-        ) +
-        "</div>" +
-        '<p class="voiceHint">' +
-        t(
-          "Anyone with this code can listen. Only share it with your group.",
-          "Ai có mã đều có thể nghe. Chỉ chia sẻ mã với nhóm của bạn.",
-        ) +
-        "</p>" +
+        (online.active
+          ? '<p class="voiceHint">' +
+            t(
+              "Voice chat with players in this room",
+              "Trò chuyện với người chơi cùng phòng",
+            ) +
+            "</p>"
+          : '<div class="voiceInvite"><strong>' +
+            s.code.slice(0, 5) +
+            "-" +
+            s.code.slice(5) +
+            "</strong>" +
+            btn(
+              icon("copy") + t("Copy link", "Chép liên kết"),
+              "voice.copyInvite()",
+            ) +
+            "</div>" +
+            '<p class="voiceHint">' +
+            t(
+              "Anyone with this code can listen. Only share it with your group.",
+              "Ai có mã đều có thể nghe. Chỉ chia sẻ mã với nhóm của bạn.",
+            ) +
+            "</p>") +
         '<div class="voiceRoster">' +
         s.members
           .map((p) => {
@@ -163,7 +183,7 @@ const voice = (() => {
       '<div id="voiceMessage" role="status">' +
       message +
       "</div>";
-    if (!s)
+    if (!s && !online.active)
       $("#voiceForm").onsubmit = (e) => {
         e.preventDefault();
         connect(false);
@@ -199,18 +219,21 @@ const voice = (() => {
   }
   function connect(create) {
     if (session) return;
-    draftName = $("#voiceName").value.trim();
-    draftCode = $("#voiceCode").value.toUpperCase().replace(/[\s-]/g, "");
-    if (!draftName) {
-      $("#voiceName").focus();
-      return;
-    }
-    if (!create && !/^[A-HJ-NP-Z2-9]{10}$/.test(draftCode)) {
-      $("#voiceMessage").textContent = t(
-        "Enter a 10-character room code.",
-        "Nhập mã phòng gồm 10 ký tự.",
-      );
-      return;
+    const game = online.audio;
+    if (!game) {
+      draftName = $("#voiceName").value.trim();
+      draftCode = $("#voiceCode").value.toUpperCase().replace(/[\s-]/g, "");
+      if (!draftName) {
+        $("#voiceName").focus();
+        return;
+      }
+      if (!create && !/^[A-HJ-NP-Z2-9]{10}$/.test(draftCode)) {
+        $("#voiceMessage").textContent = t(
+          "Enter a 10-character room code.",
+          "Nhập mã phòng gồm 10 ký tự.",
+        );
+        return;
+      }
     }
     message = "";
     if (!window.isSecureContext || !window.AudioContext || !window.WebSocket) {
@@ -220,7 +243,7 @@ const voice = (() => {
       );
       return refresh();
     }
-    const code = create ? "" : draftCode;
+    const code = game ? game.game : create ? "" : draftCode;
     const s = (session = { members: [], tracks: new Map(), quiet: false });
     refresh();
     try {
@@ -237,7 +260,7 @@ const voice = (() => {
       socket.binaryType = "arraybuffer";
       socket.onopen = () => {
         if (session === s)
-          socket.send(JSON.stringify({ name: draftName, code }));
+          socket.send(JSON.stringify(game || { name: draftName, code }));
       };
       socket.onmessage = (e) => {
         if (session !== s) return;
@@ -257,7 +280,7 @@ const voice = (() => {
       };
       socket.onclose = (e) => {
         if (session !== s) return;
-        if (s.code) draftCode = s.code;
+        if (s.code?.length === 10) draftCode = s.code;
         leave(
           e.code === 4004
             ? t(

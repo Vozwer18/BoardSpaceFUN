@@ -1,0 +1,564 @@
+// The server owns the game. The browser only renders snapshots and submits
+// a numbered choice from its own current prompt.
+const online = (() => {
+  const storageKey = "city.online";
+  let room,
+    auth,
+    socket,
+    oldSettings,
+    retry,
+    attempt = 0;
+  const errors = {
+    4000: L("Invalid room details", "Thông tin phòng không hợp lệ"),
+    4004: L("Room closed or seat expired", "Phòng đã đóng hoặc ghế đã hết hạn"),
+    4005: L("Match already in progress", "Ván đấu đã bắt đầu"),
+    4006: L("Room full", "Phòng đã đầy"),
+    4009: L("This seat is open in another tab", "Ghế đang mở ở thẻ khác"),
+    ready: L(
+      "Wait for all players to be ready",
+      "Chờ tất cả người chơi sẵn sàng",
+    ),
+    teams: L("Add an opponent to start", "Thêm đối thủ để bắt đầu"),
+    invalid: L(
+      "That choice is no longer available",
+      "Lựa chọn này không còn hiệu lực",
+    ),
+    game: L(
+      "Match interrupted. Back in the lobby.",
+      "Ván đấu bị gián đoạn. Đã trở về sảnh.",
+    ),
+    offline: L(
+      "Cannot connect to the game server",
+      "Không kết nối được máy chủ trò chơi",
+    ),
+  };
+  function settings() {
+    return {
+      count,
+      map,
+      teamSize,
+      minutes,
+      cash,
+      bonus,
+      festivalCount,
+      wins: { ...winOptions },
+    };
+  }
+  function apply(s) {
+    ({ count, map, teamSize, minutes, cash, bonus, festivalCount } = s);
+    Object.assign(winOptions, s.wins);
+  }
+  function setSaved(value) {
+    try {
+      if (value) sessionStorage.setItem(storageKey, JSON.stringify(value));
+      else sessionStorage.removeItem(storageKey);
+    } catch {}
+  }
+  function send(type, fields = {}) {
+    if (socket?.readyState !== 1) return;
+    socket.send(JSON.stringify({ type, ...fields }));
+  }
+  function notice(text, sticky = false) {
+    $("#networkNote")?.remove();
+    if (!text) return;
+    const note = document.createElement("div");
+    note.id = "networkNote";
+    note.role = "status";
+    note.textContent = text;
+    document.body.append(note);
+    if (!sticky) setTimeout(() => note.remove(), 3500);
+  }
+  function leave() {
+    if (!socket && !auth && !room) return;
+    clearTimeout(retry);
+    attempt = 0;
+    send("leave");
+    socket?.close();
+    socket = null;
+    auth = null;
+    room = null;
+    setSaved(null);
+    notice("");
+    voice.leave();
+    if (oldSettings) apply(oldSettings);
+    oldSettings = null;
+    stopMatch();
+    modal.close();
+  }
+  function fail(reason) {
+    leave();
+    menu();
+    notice((errors[reason] || errors.offline)());
+  }
+  function connect(msg) {
+    if (!/^https?:$/.test(location.protocol) || !window.WebSocket)
+      return fail("offline");
+    socket?.close();
+    const ws = (socket = new WebSocket(
+      new URL("/game", location.href).href.replace(/^http/, "ws"),
+    ));
+    const timeout = setTimeout(() => ws.close(), 8000);
+    ws.onopen = () => ws.send(JSON.stringify(msg));
+    ws.onmessage = (event) => {
+      if (socket !== ws) return;
+      clearTimeout(timeout);
+      const data = JSON.parse(event.data);
+      switch (data.type) {
+        case "welcome":
+          oldSettings ??= settings();
+          voice.leave();
+          auth = { code: data.code, token: data.token };
+          setSaved(auth);
+          attempt = 0;
+          notice("");
+          modal.close();
+          break;
+        case "room":
+          room = data;
+          apply(room.settings);
+          if (!room.playing) lobby();
+          else if (match?.remote) status();
+          break;
+        case "state":
+          update(data);
+          break;
+        case "hop": {
+          if (!match?.remote || match.done) break;
+          const p = match.players.find((a) => a.i === data.player);
+          p.pos = data.to;
+          match.motion = {
+            p,
+            from: match.tiles[data.from],
+            to: match.tiles[data.to],
+            duration: data.duration,
+            start: performance.now(),
+          };
+          match.drawTokens();
+          break;
+        }
+        case "effect":
+          sfx.play(data.key);
+          break;
+        case "error":
+          notice((errors[data.reason] || errors.invalid)());
+          break;
+      }
+    };
+    ws.onclose = (e) => {
+      clearTimeout(timeout);
+      if (socket !== ws) return;
+      if (!auth || errors[e.code]) return fail(e.code);
+      voice.leave();
+      notice(
+        t(
+          "Reconnecting… Your seat is reserved.",
+          "Đang kết nối lại… Ghế của bạn được giữ chỗ.",
+        ),
+        true,
+      );
+      retry = setTimeout(
+        () => connect({ type: "resume", ...auth }),
+        Math.min(5000, 500 * 2 ** attempt++),
+      );
+    };
+  }
+  function enter(code = null) {
+    const create = code === null;
+    pop(
+      create
+        ? t("Create online room", "Tạo phòng online")
+        : t("Join room", "Vào phòng"),
+      '<form id="enterRoom"><label>' +
+        t("Your name", "Tên của bạn") +
+        '<input name="nickname" required maxlength="20" autocomplete="nickname" value="' +
+        clean(user.trim() || t("Guest", "Khách")) +
+        '"></label>' +
+        (create
+          ? "<p>" +
+            maps()[map] +
+            " · " +
+            count +
+            t(" seats · ", " ghế · ") +
+            teamLabel(teamSize) +
+            " · " +
+            minutes +
+            t(" min", " phút") +
+            "</p>"
+          : "<label>" +
+            t("Room code", "Mã phòng") +
+            '<input required name="code" maxlength="11" placeholder="ABCD-2345" autocomplete="off" value="' +
+            clean(code) +
+            '"></label>') +
+        '<button class="green">' +
+        (create ? t("Create room", "Tạo phòng") : t("Join room", "Vào phòng")) +
+        "</button></form>",
+    );
+    const form = $("#enterRoom");
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const name = form.elements.nickname.value.trim();
+      if (!name) return form.elements.nickname.focus();
+      const id = create
+        ? ""
+        : form.elements.code.value.toUpperCase().replace(/[\s-]/g, "");
+      if (!create && !/^[A-HJ-NP-Z2-9]{8}$/.test(id)) {
+        form.elements.code.setCustomValidity(
+          t("Enter 8 characters", "Nhập đủ 8 ký tự"),
+        );
+        form.elements.code.reportValidity();
+        form.elements.code.oninput = () =>
+          form.elements.code.setCustomValidity("");
+        return;
+      }
+      sfx.enable();
+      modal.close();
+      notice(t("Connecting…", "Đang kết nối…"), true);
+      connect({
+        type: create ? "create" : "join",
+        name,
+        pic: pic < 0 ? mascot : pic,
+        mascot,
+        code: id,
+        settings: settings(),
+      });
+    };
+  }
+  function link() {
+    return location.origin + location.pathname + "#room=" + room.code;
+  }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link());
+      notice(t("Invite link copied", "Đã sao chép liên kết mời"));
+    } catch {
+      pop(
+        t("Invite link", "Liên kết mời"),
+        '<input readonly id="shareRoom" value="' + clean(link()) + '">',
+      );
+      $("#shareRoom").select();
+    }
+  }
+  function lobby() {
+    if (!room) return;
+    if (match) {
+      stopMatch();
+      modal.close();
+    }
+    screenView = lobby;
+    header(true);
+    main.className = "world";
+    const host = room.host === room.self,
+      me = room.seats[room.self];
+    const groups = new Set();
+    room.seats.forEach((p, i) => {
+      if (p) groups.add(Math.floor(i / teamSize));
+    });
+    const ready = room.seats.every(
+      (p, i) => !p || p.bot || (p.connected && (p.ready || room.host === i)),
+    );
+    const code = room.code.slice(0, 4) + "-" + room.code.slice(4);
+    const slots = room.seats
+      .map((p, i) => {
+        const you = room.self === i;
+        const tag =
+          teamSize > 1
+            ? teamName({ team: Math.floor(i / teamSize) })
+            : t("Seat ", "Ghế ") + (i + 1);
+        const tools =
+          host && (!p || p.bot)
+            ? btn(
+                (p ? "− " : "+ ") + t("Bot", "Máy"),
+                "online.bot(" + i + ")",
+                "botBtn",
+              )
+            : "";
+        return (
+          '<section class="netSeat ' +
+          (p ? "" : "vacant") +
+          '" style="--seat:' +
+          colors[i] +
+          '"><div class="netStrip">' +
+          tag +
+          "</div>" +
+          (p
+            ? face(p.pic) +
+              "<strong>" +
+              clean(p.name) +
+              (you ? t(" · You", " · Bạn") : "") +
+              '</strong><small class="' +
+              (p.connected && (p.ready || room.host === i) ? "ok" : "waiting") +
+              '">' +
+              (!p.connected
+                ? t("Reconnecting…", "Mất kết nối…")
+                : room.host === i
+                  ? t("Host", "Chủ phòng")
+                  : p.bot
+                    ? t("Bot ready", "Máy sẵn sàng")
+                    : p.ready
+                      ? t("Ready", "Sẵn sàng")
+                      : t("Waiting", "Đang chờ")) +
+              "</small>" +
+              (you
+                ? btn(
+                    face(p.mascot) + t("Mascot", "Linh vật"),
+                    "selectMascot()",
+                    "netMascot",
+                  )
+                : tools)
+            : '<div class="openSlot">' +
+              icon("users-round") +
+              "</div>" +
+              btn(t("Take seat", "Đổi chỗ"), "online.move(" + i + ")") +
+              tools) +
+          "</section>"
+        );
+      })
+      .join("");
+    main.innerHTML =
+      '<section class="panel netPanel"><div class="netSummary"><div><strong>' +
+      maps()[map] +
+      "</strong><small>" +
+      room.seats.filter(Boolean).length +
+      "/" +
+      count +
+      t(" players · ", " người · ") +
+      teamLabel(teamSize) +
+      " · " +
+      minutes +
+      t(" min", " phút") +
+      "</small></div>" +
+      btn(
+        "<span>" + t("Room ", "Phòng ") + code + "</span>" + icon("copy"),
+        "online.copy()",
+        "roomCode",
+      ) +
+      btn(icon("share-2") + t("Invite", "Mời bạn"), "online.copy()", "green") +
+      "</div>" +
+      '<div class="netSeats size' +
+      count +
+      '">' +
+      slots +
+      "</div>" +
+      '<div class="netFooter">' +
+      btn(t("Leave", "Rời phòng"), "menu()") +
+      btn(
+        icon("settings") + t("Game settings", "Luật phòng"),
+        "online.rules()",
+      ) +
+      (host
+        ? '<button class="green startOnline" onclick="online.start()" ' +
+          (!ready || groups.size < 2 ? "disabled" : "") +
+          ">" +
+          t("Start game", "Bắt đầu") +
+          "</button>"
+        : btn(
+            me.ready ? t("Not ready", "Hủy sẵn sàng") : t("Ready", "Sẵn sàng"),
+            "online.ready()",
+            "green readyOnline",
+          )) +
+      '</div><small class="netHint">' +
+      (host && groups.size < 2
+        ? errors.teams()
+        : host && !ready
+          ? errors.ready()
+          : t(
+              "Use the headphones to join this room’s voice chat.",
+              "Nhấn tai nghe để trò chuyện trong phòng này.",
+            )) +
+      "</small></section>";
+  }
+  function showRules() {
+    rules();
+    if (room.self !== room.host) {
+      modal
+        .querySelectorAll("input,button.green")
+        .forEach((el) => (el.disabled = true));
+    }
+  }
+  function choose(id) {
+    mascot = id;
+    modal.close();
+    send("mascot", { mascot });
+  }
+  function save() {
+    send("rules", { settings: settings() });
+    modal.close();
+  }
+  function status() {
+    if (!room || !match) return;
+    if (match.done) return match.results();
+    for (const p of match.players) p.disconnected = !room.seats[p.i]?.connected;
+    for (const p of match.players)
+      $(".score.seat" + p.i)?.classList.toggle("disconnected", p.disconnected);
+  }
+  const local = (pair) => () => pair[vi ? 1 : 0];
+  function update(data) {
+    if (!room) return;
+    const fresh = match?.remote !== data.id;
+    if (fresh) {
+      stopMatch();
+      modal.close();
+      screenView = null;
+      header(true);
+      sfx.enable();
+      main.className = "world playing";
+      match = new Match(data.players);
+      match.remote = data.id;
+      match.me = room.self;
+      match.resume = () => {
+        if (match.players.some((p) => p.i === room.self && p.afk))
+          send("control");
+      };
+    }
+    const g = match;
+    if (g.done) return;
+    const wasRolling = g.rolling;
+    for (const key of [
+      "turn",
+      "round",
+      "dice",
+      "rolling",
+      "hasRolled",
+      "rollTime",
+      "drawing",
+      "mult",
+      "stock",
+      "wins",
+    ])
+      g[key] = data[key];
+    g.motion = null;
+    g.end = Date.now() + data.remaining;
+    g.deadline = data.deadline === null ? null : Date.now() + data.deadline;
+    g.players = data.players.map((p) => ({
+      ...p,
+      name: () => p.name,
+      disconnected: !room.seats[p.i]?.connected,
+    }));
+    const playerAt = (i) => g.players.find((p) => p.i === i);
+    data.tiles.forEach((tile, i) =>
+      Object.assign(g.tiles[i], tile, {
+        owner: playerAt(tile.owner) || null,
+        cursedBy: playerAt(tile.cursedBy) || null,
+      }),
+    );
+    g.event = g.tiles[data.event] || null;
+    g.festivals = g.tiles.filter((c) => c.festival);
+    g.logs = data.logs.map(([round, pair]) =>
+      Object.assign(local(pair), { round }),
+    );
+    g.card = data.card ? local(data.card) : null;
+    g.notice = data.notice
+      ? {
+          text: local(data.notice.text),
+          until: Date.now() + data.notice.duration,
+        }
+      : null;
+    g.question = g.answer = g.aid = g.loanAmount = null;
+    const q = data.question;
+    g.waitFor = q ? playerAt(q.player) : null;
+    if (q?.player === room.self) {
+      const f = q.form;
+      const form = !f
+        ? null
+        : f.type === "bid"
+          ? { ...f, lot: g.tiles[f.lot], high: playerAt(f.high), input: "" }
+          : {
+              ...f,
+              lots: f.lots.map((i) => g.tiles[i]),
+              selected: new Set(f.selected.map((i) => g.tiles[i])),
+            };
+      g.question = {
+        p: g.waitFor,
+        title: local(q.title),
+        choices: q.choices.map(([pair, v]) => [local(pair), v]),
+        form,
+      };
+      g.aid = q.aid;
+      g.loanAmount = q.loan;
+      g.answer = (index) =>
+        send("answer", {
+          id: data.id,
+          serial: q.serial,
+          index,
+          amount:
+            f?.type === "bid" ? Number(form.input) : (g.aid ?? g.loanAmount),
+          lots:
+            f?.type === "sale"
+              ? Array.from(form.selected, (c) => c.i)
+              : undefined,
+        });
+    }
+    if (data.result)
+      return g.finish(playerAt(data.result.winner), data.result.reason);
+    g.paint();
+    if (g.rolling && !wasRolling) g.awaitDice();
+  }
+  function exit() {
+    if (!room?.playing || match?.done) return home();
+    pop(
+      t("Leave match?", "Rời ván chơi?"),
+      "<p>" +
+        t("A bot will take your seat.", "Máy sẽ tiếp quản ghế của bạn.") +
+        "</p>" +
+        btn(t("Stay", "Ở lại"), "modal.close()") +
+        " " +
+        btn(t("Leave", "Rời ván"), "home()", "green"),
+    );
+  }
+  window.addEventListener?.("load", () => {
+    if ($("#voicePanel")?.open) return;
+    const code = location.hash.match(/^#room=([A-HJ-NP-Z2-9]{8})$/i)?.[1];
+    let saved;
+    try {
+      saved = JSON.parse(sessionStorage.getItem(storageKey));
+    } catch {}
+    if (code) {
+      history.replaceState(null, "", location.pathname + location.search);
+      menu();
+      if (saved?.code !== code) {
+        setSaved(null);
+        return enter(code);
+      }
+    }
+    if (saved?.token && saved.code) {
+      auth = saved;
+      notice(t("Reconnecting…", "Đang kết nối lại…"), true);
+      connect({ type: "resume", ...auth });
+    }
+  });
+  window.addEventListener?.("pagehide", () => {
+    if (socket) {
+      const ws = socket;
+      socket = null;
+      ws.close();
+    }
+    clearTimeout(retry);
+  });
+  window.addEventListener?.("pageshow", (e) => {
+    if (e.persisted && auth) connect({ type: "resume", ...auth });
+  });
+  return {
+    enter,
+    leave,
+    exit,
+    copy,
+    link,
+    choose,
+    save,
+    rules: showRules,
+    get active() {
+      return !!room;
+    },
+    get host() {
+      return room?.host === room?.self;
+    },
+    get audio() {
+      return room ? { game: auth.code, token: auth.token } : null;
+    },
+    bot: (slot) => send("bot", { slot }),
+    move: (slot) => send("move", { slot }),
+    ready: () => send("ready"),
+    start: () => send("start"),
+    again: () => send("again"),
+  };
+})();

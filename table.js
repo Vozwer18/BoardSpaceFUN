@@ -964,9 +964,9 @@ Object.assign(Match.prototype, {
   },
   tick() {
     if (this.done) return;
-    const seconds = Math.ceil((this.end - Date.now()) / 1000);
-    if (seconds <= 0) return this.finish();
-    this.checkRollClock();
+    const seconds = Math.max(0, Math.ceil((this.end - Date.now()) / 1000));
+    if (!this.remote && seconds <= 0) return this.finish();
+    if (!this.remote) this.checkRollClock();
     const rollClock = $("#rollClock");
     if (rollClock && this.deadline)
       rollClock.textContent =
@@ -984,7 +984,7 @@ Object.assign(Match.prototype, {
   paint() {
     if (this.done) return this.results();
     const q = this.question,
-      p = q?.p ?? this.active;
+      p = q?.p ?? this.waitFor ?? this.active;
     const polygon = this.corners
       .map((c) => {
         const { x, z } = projectLot(c);
@@ -1047,7 +1047,11 @@ Object.assign(Match.prototype, {
     const total = this.dice.reduce((a, b) => a + b);
     const caption = this.rolling
       ? t("Rolling…", "Đang tung…")
-      : p.name() + (isRoll || !this.hasRolled ? "" : " · " + total);
+      : !q && this.waitFor
+        ? t("Waiting for ", "Chờ ") +
+          p.name() +
+          ' · <span id="rollClock"></span>'
+        : p.name() + (isRoll || !this.hasRolled ? "" : " · " + total);
     const controls =
       '<div class="controls ' +
       (isRoll ? "roll" : "action") +
@@ -1108,7 +1112,9 @@ Object.assign(Match.prototype, {
       (this.notice
         ? '<div id="bankruptcy" role="alert">' + this.notice.text() + "</div>"
         : "") +
-      (this.players.some((a) => a.afk && !a.out)
+      (this.players.some(
+        (a) => a.afk && !a.out && (!this.remote || a.i === this.me),
+      )
         ? '<div id="autoPlay">' +
           t(
             "Auto-play · Tap to resume",
@@ -1135,6 +1141,7 @@ Object.assign(Match.prototype, {
               "<div><strong>" +
               (a.detained ? "🔒 " : a.pendingTrip ? "✈️ " : "") +
               a.name() +
+              (this.remote && a.i === this.me ? t(" · You", " · Bạn") : "") +
               (teamSize > 1
                 ? ' <b class="teamMark">' +
                   String.fromCharCode(65 + a.team) +
@@ -1147,7 +1154,11 @@ Object.assign(Match.prototype, {
               this.owned(a).length +
               "</span>",
             "inspectPlayer(" + a.i + ")",
-            "score " + (a === p ? "current" : "") + " seat" + a.i,
+            "score " +
+              (a === p ? "current" : "") +
+              " seat" +
+              a.i +
+              (a.disconnected ? " disconnected" : ""),
           ),
         )
         .join("") +
@@ -1180,22 +1191,14 @@ Object.assign(Match.prototype, {
     this.cancel?.();
     window.models?.clear();
     modal.close();
-    const teams = new Map();
-    for (const p of this.alive)
-      teams.set(p.team, (teams.get(p.team) || 0) + this.worth(p));
-    this.teamTotals = teams;
-    this.winningTeam =
-      winner?.team ?? [...teams].sort((a, b) => b[1] - a[1])[0]?.[0];
-    this.ranking = [...this.players].sort(
-      (a, b) =>
-        Number(b.team === this.winningTeam) -
-          Number(a.team === this.winningTeam) ||
-        Number(b === winner) - Number(a === winner) ||
-        Number(!!a.out) - Number(!!b.out) ||
-        this.worth(b) - this.worth(a),
-    );
-    const won = this.players.find((p) => !p.key).team === this.winningTeam;
-    if (won) db.wins = Number(db.wins || 0) + 1;
+    this.rank(winner);
+    const won =
+      this.players.find((p) => (this.remote ? p.i === this.me : !p.key))
+        ?.team === this.winningTeam;
+    if (won && (!this.remote || db.lastWin !== this.remote)) {
+      db.wins = Number(db.wins || 0) + 1;
+      if (this.remote) db.lastWin = this.remote;
+    }
     sfx.play(won ? "win" : "loss");
     this.results();
   },
@@ -1232,7 +1235,11 @@ Object.assign(Match.prototype, {
       " " +
       btn(t("Game log", "Nhật ký"), "historyPanel()") +
       " " +
-      btn(t("Play again", "Chơi lại"), "start()", "green") +
+      (this.remote
+        ? online.host
+          ? btn(t("Back to lobby", "Về sảnh phòng"), "online.again()", "green")
+          : t("Waiting for the host", "Chờ chủ phòng")
+        : btn(t("Play again", "Chơi lại"), "start()", "green")) +
       "</div>";
   },
 });

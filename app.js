@@ -29,11 +29,6 @@ const t = (a, b) => (vi ? b : a),
     id < 0
       ? '<span class="avatar blank">' + icon("user-round") + "</span>"
       : `<span class="avatar"><img src="assets/2.webp" alt="" draggable="false" style="left:-${(id % 4) * 100}%;top:-${Math.floor(id / 4) * 100}%" onerror="this.hidden=true"></span>`,
-  clean = (s) =>
-    s
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll('"', "&quot;"),
   player = () => clean(user) || t("Guest", "Khách"),
   city = () => t("City Fortune", "Cờ tỷ phú"),
   loginText = () => t("Login", "Đăng nhập"),
@@ -56,7 +51,11 @@ function soon(name) {
 function header(game = false) {
   document.documentElement.lang = vi ? "vi" : "en";
   $("header").innerHTML =
-    btn(logo + "BoardSpace<b>FUN!</b>", "home()", "brand") +
+    btn(
+      logo + "BoardSpace<b>FUN!</b>",
+      online.active ? "online.exit()" : "home()",
+      "brand",
+    ) +
     (game
       ? "<strong>" +
         icon("building-2") +
@@ -65,7 +64,10 @@ function header(game = false) {
         voice.headerButtons() +
         "</div>" +
         btn(settings(), "options()") +
-        btn(icon("door-open") + t("Exit game", "Thoát"), "home()")
+        btn(
+          icon("door-open") + t("Exit game", "Thoát"),
+          online.active ? "online.exit()" : "home()",
+        )
       : '<label class="search">' +
         icon("search") +
         '<input type="search" placeholder="' +
@@ -174,11 +176,14 @@ function options() {
   pop(
     settings(),
     languages() +
+      (online.active
+        ? ""
+        : '<label><input type="checkbox" ' +
+          (db.fast === "yes" ? "checked" : "") +
+          " onchange=\"db.fast=this.checked?'yes':'no'\"> " +
+          t("Fast bot turns", "Tăng tốc lượt bot") +
+          "</label><br>") +
       '<label><input type="checkbox" ' +
-      (db.fast === "yes" ? "checked" : "") +
-      " onchange=\"db.fast=this.checked?'yes':'no'\"> " +
-      t("Fast bot turns", "Tăng tốc lượt bot") +
-      '</label><br><label><input type="checkbox" ' +
       (db.diceMotion !== "off" ? "checked" : "") +
       " onchange=\"db.diceMotion=this.checked?'on':'off'\"> " +
       t("Dice spin animation", "Hiệu ứng xoay xúc xắc") +
@@ -195,6 +200,7 @@ function options() {
   );
 }
 function home() {
+  online.leave();
   voice.leave();
   screenView = null;
   stopMatch();
@@ -369,10 +375,9 @@ const maps = () =>
   ["Europe", "Vietnam", "Magic World", "Ancient China"].map((m, i) =>
     t(m, ["Châu Âu", "Việt Nam", "Phép thuật", "Trung Hoa cổ"][i]),
   );
-const money = (n) =>
-  ["$", "₫", "✦", "¥"][map] +
-  (n * [1, 25000, 5, 7][map]).toLocaleString("en-US");
+const money = (n) => currency(n, map);
 function menu() {
+  online.leave();
   if (match || screenView === create) voice.leave();
   sfx.enable();
   screenView = menu;
@@ -383,10 +388,7 @@ function menu() {
   main.innerHTML =
     '<div class="menu">' +
     btn(icon("plus") + t("Create room", "Tạo phòng"), "create()") +
-    btn(
-      icon("door-open") + t("Join voice room", "Vào phòng thoại"),
-      "voice.open()",
-    ) +
+    btn(icon("door-open") + t("Join room", "Vào phòng"), "online.enter('')") +
     btn(icon("zap") + t("Quick match", "Chơi nhanh"), "start()") +
     '</div><div class="panel row stats">' +
     face(pic < 0 ? mascot : pic) +
@@ -396,11 +398,10 @@ function menu() {
     " " +
     (db.wins || 0) +
     "　·　" +
-    t("Local play", "Chơi cùng máy") +
+    t("Online & local", "Online và tại máy") +
     "</div>";
 }
 
-const durations = [15, 20, 30, 45, 50, 60, 70, 80, 90];
 const teamLabel = (size) =>
   size === 1 ? t("Solo", "Cá nhân") : t("Team-up ", "Đội ") + size;
 const teamName = (p) => t("Team ", "Đội ") + String.fromCharCode(65 + p.team);
@@ -475,7 +476,13 @@ function create() {
       ? " " + btn(t("Buildings", "Công trình"), "gallery()")
       : "") +
     " " +
-    btn(t("Create room", "Tạo phòng"), "lobby()", "green") +
+    btn(t("Play locally", "Chơi tại máy"), "lobby()") +
+    " " +
+    btn(
+      t("Create online room", "Tạo phòng online"),
+      "online.enter()",
+      "green",
+    ) +
     "</div>";
 }
 let seats;
@@ -516,24 +523,7 @@ function roster(includeEmpty = false) {
               : t("Player ", "Người chơi ") + (key + 1),
         id,
         avatarId: key === 0 && pic >= 0 ? pic : id,
-        cash,
-        pos: 0,
-        laps: 0,
-        skip: 0,
-        detained: false,
-        jailTurns: 0,
-        pendingTrip: null,
-        loans: 0,
-        tax: 0,
-        shield: 0,
-        escape: 0,
-        free: 0,
-        half: 0,
-        reroll: 0,
-        earth: 0,
-        fire: 0,
-        trail: [],
-        junctions: {},
+        ...playerStats(cash),
       };
     })
     .filter((p) => includeEmpty || !p.empty);
@@ -615,7 +605,9 @@ function selectMascot() {
       Array.from({ length: 16 }, (_, i) =>
         btn(
           face(i),
-          "mascot=" + i + ";lobby()",
+          online.active
+            ? "online.choose(" + i + ")"
+            : "mascot=" + i + ";lobby()",
           "portrait" + (i === mascot ? " picked" : ""),
         ),
       ).join("") +
@@ -630,6 +622,7 @@ function saveRules(form) {
     const toggle = form.elements[key];
     if (!toggle.disabled) winOptions[key] = toggle.checked;
   }
+  if (online.active) return online.save();
   lobby();
 }
 function rules() {

@@ -270,12 +270,12 @@ function start() {
   });
 }
 class Match {
-  constructor() {
-    this.players = roster();
+  constructor(replica = null) {
+    this.players = replica ?? roster();
     this.tiles = layout();
     this.corners = this.tiles.filter((c) => c.corner);
     this.jailIndex = this.tiles.findIndex((c) => c.type === "jail");
-    this.turn = randomIndex(this.players.length);
+    this.turn = replica ? 0 : randomIndex(this.players.length);
     this.stock = cardStock();
     this.first = this.turn;
     this.round = 1;
@@ -284,7 +284,7 @@ class Match {
     this.logs = [];
     const candidates = this.tiles.filter((c) => c.type === "city");
     this.festivals = [];
-    for (let i = 0; i < festivalCount; i++) {
+    for (let i = 0; !replica && i < festivalCount; i++) {
       const [city] = candidates.splice(
         Math.floor(Math.random() * candidates.length),
         1,
@@ -303,6 +303,22 @@ class Match {
       if (c.type === "city") (this.groups[c.group] ??= []).push(c);
     this.end = Date.now() + minutes * 60000;
     this.clock = setInterval(() => this.tick(), 500);
+  }
+  rank(winner) {
+    const teams = new Map();
+    for (const p of this.alive)
+      teams.set(p.team, (teams.get(p.team) || 0) + this.worth(p));
+    this.teamTotals = teams;
+    this.winningTeam =
+      winner?.team ?? [...teams].sort((a, b) => b[1] - a[1])[0]?.[0];
+    this.ranking = [...this.players].sort(
+      (a, b) =>
+        Number(b.team === this.winningTeam) -
+          Number(a.team === this.winningTeam) ||
+        Number(b === winner) - Number(a === winner) ||
+        Number(!!a.out) - Number(!!b.out) ||
+        this.worth(b) - this.worth(a),
+    );
   }
   get active() {
     return this.players[this.turn];
@@ -377,7 +393,7 @@ class Match {
     if (automated(p)) return choices[bot]?.[1] ?? choices[0][1];
     if (["roll", "try"].includes(choices[0][1]))
       this.deadline ??= Date.now() + 15000;
-    this.question = { p, title, choices, form };
+    this.question = { p, title, choices, form, bot };
     const result = await new Promise((resolve, reject) => {
       this.cancel = () => reject(stopped);
       this.answer = (i) => {

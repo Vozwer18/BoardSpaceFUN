@@ -1,10 +1,11 @@
-// Voice is a transient, same-origin relay. No recordings or persistent rooms.
+// Same-origin game and voice endpoints. Room state stays in memory.
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const { randomInt } = require("node:crypto");
 const { WebSocketServer, WebSocket } = require("ws");
 
+const { createRooms } = require("./rooms.cjs");
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const frameSize = 640; // 20 ms of mono PCM16 at 16 kHz
 const staticTypes = {
@@ -22,6 +23,13 @@ const staticTypes = {
 
 function serve(req, res) {
   const route = req.url.split("?")[0];
+  if (route === "/healthz" && ["GET", "HEAD"].includes(req.method))
+    return res
+      .writeHead(200, {
+        "Content-Type": "text/plain",
+        "Cache-Control": "no-store",
+      })
+      .end("ok");
   const file = route === "/" ? "/index.html" : route;
   const type = staticTypes[path.extname(file)];
   const allowed =
@@ -43,7 +51,8 @@ function serve(req, res) {
   });
 }
 
-function createServer() {
+function createServer(options) {
+  const games = createRooms(options);
   const server = http.createServer(serve);
   const rooms = new Map();
   const sockets = new WebSocketServer({
@@ -54,7 +63,7 @@ function createServer() {
   server.on("upgrade", (req, socket, head) => {
     const origin = URL.parse(req.headers.origin);
     if (
-      req.url !== "/voice" ||
+      !["/game", "/voice"].includes(req.url) ||
       !origin ||
       !["http:", "https:"].includes(origin.protocol) ||
       origin.host !== req.headers.host ||
@@ -62,7 +71,15 @@ function createServer() {
     ) {
       return socket.destroy();
     }
-    sockets.handleUpgrade(req, socket, head, connect);
+    sockets.handleUpgrade(req, socket, head, (ws) => {
+      ws.alive = true;
+      ws.on("pong", () => {
+        ws.alive = true;
+      });
+      ws.on("error", () => ws.terminate());
+      if (req.url === "/game") games.connect(ws);
+      else connect(ws);
+    });
   });
 
   function connect(ws) {
@@ -70,11 +87,6 @@ function createServer() {
     let windowStart = Date.now(),
       frames = 0,
       commands = 0;
-    ws.alive = true;
-    ws.on("pong", () => {
-      ws.alive = true;
-    });
-    ws.on("error", () => ws.terminate());
     const timeout = setTimeout(() => ws.close(4000, "Timeout"), 8000);
     function announce() {
       const members = Array.from(room.values());
@@ -125,22 +137,33 @@ function createServer() {
         }
         return;
       }
-      if (typeof command?.name !== "string" || typeof command.code !== "string")
-        return ws.close(4000, "Invalid request");
-      const name = command.name
-        .replace(/[\p{Cc}\p{Cf}]/gu, "")
-        .trim()
-        .slice(0, 24);
-      if (!name) return ws.close(4000, "Name required");
-      code = command.code;
-      if (code === "") {
-        do {
-          code = Array.from(
-            { length: 10 },
-            () => alphabet[randomInt(alphabet.length)],
-          ).join("");
-        } while (rooms.has(code));
-        rooms.set(code, new Map());
+      let name;
+      if (command?.game) {
+        name = games.audio(ws, command.game, command.token);
+        if (!name) return ws.close(4004);
+        code = command.game;
+        if (!rooms.has(code)) rooms.set(code, new Map());
+      } else {
+        if (
+          typeof command?.name !== "string" ||
+          typeof command.code !== "string"
+        )
+          return ws.close(4000);
+        name = command.name
+          .replace(/[\p{Cc}\p{Cf}]/gu, "")
+          .trim()
+          .slice(0, 24);
+        if (!name) return ws.close(4000);
+        code = command.code;
+        if (code === "") {
+          do {
+            code = Array.from(
+              { length: 10 },
+              () => alphabet[randomInt(alphabet.length)],
+            ).join("");
+          } while (rooms.has(code));
+          rooms.set(code, new Map());
+        } else if (code.length !== 10) return ws.close(4004, "Unknown room");
       }
       room = rooms.get(code);
       if (!room) return ws.close(4004, "Unknown room");
@@ -166,6 +189,7 @@ function createServer() {
   heartbeat.unref();
   server.on("close", () => {
     clearInterval(heartbeat);
+    games.close();
     sockets.close();
   });
   return server;

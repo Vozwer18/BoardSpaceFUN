@@ -1,0 +1,171 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { once } = require("node:events");
+const WebSocket = require("ws");
+const { createServer } = require("../server.cjs");
+
+const settings = {
+  count: 4,
+  map: 1,
+  cash: 5000,
+  bonus: 500,
+  teamSize: 1,
+  festivalCount: 3,
+  minutes: 30,
+  wins: { line: true, triple: true, resort: true },
+};
+async function setup(t, options) {
+  const server = createServer(options);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const connections = [];
+  t.after(async () => {
+    connections.forEach((c) => c.terminate());
+    await new Promise((resolve) => server.close(resolve));
+  });
+  async function open(msg, path = "/game") {
+    const ws = new WebSocket(origin.replace("http", "ws") + path, { origin });
+    connections.push(ws);
+    const queue = [];
+    let wake;
+    function enqueue(m) {
+      queue.push(m);
+      wake?.();
+    }
+    ws.on("message", (data) => enqueue(JSON.parse(data)));
+    ws.on("close", (code) => enqueue({ type: "closed", code }));
+    async function next(type, predicate = () => true) {
+      for (;;) {
+        const index = queue.findIndex((m) => m.type === type && predicate(m));
+        if (index !== -1) return queue.splice(index, 1)[0];
+        await new Promise((resolve) => {
+          wake = resolve;
+        });
+      }
+    }
+    await once(ws, "open");
+    const send = (msg) => ws.send(JSON.stringify(msg));
+    send(msg);
+    return { ws, next, send };
+  }
+  const host = await open({ type: "create", settings, name: "An" });
+  const { code, token } = await host.next("welcome");
+  await host.next("room");
+  const guest = await open({ type: "join", code, name: "Hà <test>" });
+  const guestAuth = await guest.next("welcome");
+  return { open, host, guest, code, token, guestAuth };
+}
+test(
+  "Only the host can manage seats and rules. Rule changes cancel readiness.",
+  { timeout: 4000 },
+  async (t) => {
+    const { host, guest } = await setup(t);
+    guest.send({ type: "bot", slot: 2 });
+    assert.equal((await guest.next("error")).reason, "invalid");
+    host.send({ type: "bot", slot: 2 });
+    const lobby = await guest.next("room", (r) => r.seats[2]?.bot);
+    assert.ok(lobby.seats.every((p) => !p || !("token" in p)));
+    guest.send({ type: "ready" });
+    await host.next("room", (r) => r.seats[1].ready);
+    host.send({ type: "rules", settings: { ...settings, bonus: 700 } });
+    assert.equal(
+      (await guest.next("room", (r) => r.settings.bonus === 700)).seats[1]
+        .ready,
+      false,
+    );
+    host.send({ type: "start" });
+    assert.equal((await host.next("error")).reason, "ready");
+    host.send({ type: "leave" });
+    await guest.next("room", (r) => r.host === 1 && !r.seats[0]);
+    guest.send({ type: "bot", slot: 2 });
+    await guest.next("room", (r) => r.host === 1 && !r.seats[2]);
+  },
+);
+test(
+  "Authoritative prompts, loan bounds, dice and reload in a sparse room",
+  { timeout: 6000 },
+  async (t) => {
+    const { open, host, guest, code, token } = await setup(t);
+    guest.send({ type: "move", slot: 3 });
+    guest.send({ type: "ready" });
+    await host.next("room", (r) => r.seats[3]?.ready);
+    host.send({ type: "start" });
+    const state = await guest.next("state");
+    const other = await host.next("state");
+    assert.deepEqual(state, other);
+    assert.equal(state.tiles.filter((c) => c.festival).length, 3);
+    assert.equal(state.players[1].name, "Hà &lt;test>");
+    const { question: q, id } = state;
+    const [active, waiting] = q.player === 0 ? [host, guest] : [guest, host];
+    const answer = { type: "answer", id, serial: q.serial, index: 1 };
+    waiting.send(answer);
+    assert.equal((await waiting.next("error")).reason, "invalid");
+    active.send(answer);
+    const loan = await active.next("state", (s) => s.question?.loan);
+    active.send(answer);
+    assert.equal((await active.next("error")).reason, "invalid");
+    const confirm = { ...answer, index: 0, serial: loan.question.serial };
+    active.send({ ...confirm, amount: 121 });
+    assert.equal((await active.next("error")).reason, "invalid");
+    active.send({ ...confirm, amount: 120 });
+    const after = await active.next(
+      "state",
+      (s) => s.question?.serial > confirm.serial,
+    );
+    assert.equal(after.players[after.turn].cash, 5120);
+    active.send({ ...confirm, serial: after.question.serial });
+    const rolled = await waiting.next("state", (s) => s.rolling);
+    assert.deepEqual(
+      rolled.dice,
+      (await active.next("state", (s) => s.rolling)).dice,
+    );
+    host.ws.terminate();
+    await guest.next("room", (r) => r.playing && !r.seats[0].connected);
+    const resumed = await open({ type: "resume", code, token });
+    const restored = await resumed.next("state");
+    assert.equal(restored.id, id);
+    assert.deepEqual(restored.players, rolled.players);
+    assert.deepEqual(restored.dice, rolled.dice);
+    const outsider = await open({ type: "join", code, name: "Other" });
+    assert.equal((await outsider.next("closed")).code, 4005);
+  },
+);
+test(
+  "Voice requires the current seat token. Expired seats are released.",
+  { timeout: 4000 },
+  async (t) => {
+    const { open, host, guest, code, token } = await setup(t, { graceMs: 75 });
+    const denied = await open({ game: code, token: "wrong" }, "/voice");
+    assert.equal((await denied.next("closed")).code, 4004);
+    const audio = await open({ game: code, token }, "/voice");
+    assert.equal((await audio.next(undefined)).members[0].name, "An");
+    host.ws.terminate();
+    await audio.next("closed");
+    await guest.next("room", (r) => r.host === 1 && !r.seats[0]);
+    const expired = await open({ type: "resume", code, token });
+    assert.equal((await expired.next("closed")).code, 4004);
+  },
+);
+
+test(
+  "A bot replaces a timed-out player and the other player can keep playing",
+  { timeout: 4000 },
+  async (t) => {
+    const { host, guest } = await setup(t, { graceMs: 65 });
+    guest.send({ type: "ready" });
+    await host.next("room", (r) => r.seats[1]?.ready);
+    host.send({ type: "start" });
+    const { question } = await host.next("state");
+    const [active, waiting] =
+      question.player === 0 ? [host, guest] : [guest, host];
+    active.ws.terminate();
+    const lobby = await waiting.next(
+      "room",
+      (r) => r.seats[question.player].bot,
+    );
+    assert.equal(lobby.self, lobby.host);
+    const next = await waiting.next("state", (s) => s.rolling);
+    assert.equal(next.players[next.turn].bot, true);
+  },
+);
