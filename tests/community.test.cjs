@@ -104,7 +104,7 @@ test(
     assert.equal((await b.api("social")).friends[0].accepted, 0);
     await b.api("friend", { username: a.username, action: "accept" });
     assert.equal((await a.api("social")).friends[0].accepted, 1);
-    async function open(person, settings) {
+    async function open(person, settings, join = false) {
       const ws = new WebSocket(base.replace("http", "ws") + "/game", {
         origin: base,
         headers: { cookie: person.cookie },
@@ -115,10 +115,16 @@ test(
         ws.once("message", (msg) => resolve(JSON.parse(msg)));
         ws.once("close", (code) => resolve({ closed: code }));
       });
-      ws.send(JSON.stringify({ type: "create", name: "Guest", settings }));
+      ws.send(
+        JSON.stringify(
+          join
+            ? { type: "quick", practice: false, count: 0, name: "Quick" }
+            : { type: "create", name: "Guest", settings },
+        ),
+      );
       return { ws, ...(await response) };
     }
-    const sam = { game: "sam", stake: 50000, count: 5 };
+    const sam = { game: "sam", stake: 50000, count: 5, listed: true };
     assert.equal((await open(b, sam)).closed, 4012);
     const city = {
       map: 0,
@@ -133,12 +139,19 @@ test(
     for (const settings of [city, sam]) {
       const { ws, code } = await open(a, settings);
       assert.ok(code);
-      if (settings === sam) assert.equal((await open(a, sam)).closed, 4011);
+      if (settings === sam) {
+        assert.equal((await open(a, sam)).closed, 4011);
+        assert.equal((await open(b, null, true)).closed, 4013);
+      }
       assert.ok((await a.api("invite", { code, username: b.username })).ok);
       const inv = (await b.api("social")).invites.find((v) => v.code === code);
       assert.equal(inv.game, settings.game || "city");
       ws.send(JSON.stringify({ type: "leave" }));
       await once(ws, "close");
     }
+    const cheap = await open(a, { ...sam, stake: 10 });
+    const matched = await open(b, null, true);
+    assert.equal(matched.code, cheap.code);
+    assert.ok(matched.code);
   },
 );

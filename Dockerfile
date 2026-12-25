@@ -6,6 +6,7 @@ RUN --mount=type=secret,id=extra_ca \
     if [ -f /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi && \
     npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 COPY --chmod=644 *.cjs *.js *.css index.html ./
+COPY --chown=node:node database/*.sql ./database/
 COPY --chown=node:node assets ./assets
 USER node
 EXPOSE 3000

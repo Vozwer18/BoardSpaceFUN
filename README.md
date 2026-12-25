@@ -2,6 +2,8 @@
 
 City Fortune (Cờ tỷ phú) hỗ trợ chơi tại máy và chơi online trong phòng riêng. Mỗi phòng dùng một trong bốn bản đồ, có 4–6 ghế và hỗ trợ bot. Tên hiển thị do người chơi tự chọn. Có thể chơi khách hoặc đăng ký bằng tên đăng nhập và mật khẩu. Xem [hướng dẫn MySQL và Render](database/README.md) để bật tài khoản.
 
+Để triển khai bản thử trên [Render](https://dashboard.render.com/blueprint/new?repo=https://github.com/Vozwer18/BoardSpaceFUN) với [Aiven MySQL](https://console.aiven.io/), xem [cấu hình Render và Aiven](database/README.md#render-và-aiven-mysql). Cấu hình dùng một dịch vụ Node cho giao diện, phòng online và thoại.
+
 ## Chạy thử
 
 Dùng Node.js 22.1 trở lên và npm.
@@ -17,6 +19,11 @@ Mở [localhost:3000](http://localhost:3000). Biến môi trường `PORT` thay 
 ## Sâm lốc
 
 Vào **Trò chơi bài → Sâm lốc**, chọn 4 hoặc 5 ghế, mức cược 10–50.000 xu/lá. Chủ bàn dùng nút +/− Máy ở từng ghế. Có thể bắt đầu từ hai người kể cả máy. Khách chơi thử. Tài khoản đăng nhập có thể chọn chơi thử hoặc tính xu. Bàn tính xu yêu cầu số dư tối thiểu bằng 60 lần mức cược cho 4 ghế hoặc 80 lần cho 5 ghế. Một tài khoản chỉ tham gia một bàn tính xu cùng lúc.
+
+- **Danh sách bàn** cập nhật mỗi 4 giây. Chọn bàn 4 hoặc 5 ghế, chơi thử hoặc tính xu. Số ghế đã dùng bao gồm máy và ghế đang được giữ khi mất kết nối. Số máy ghi riêng. Bấm **Vào** để chọn một bàn còn chỗ.
+- **Vào nhanh** chọn bàn công khai phù hợp còn ghế với mức cược thấp nhất trong bộ lọc. Nếu bằng cược thì ưu tiên bàn đông hơn. Kiểm tra mức cược trước khi bấm **Sẵn sàng**.
+- **Vào bằng mã phòng** nhận 8 ký tự, có thể kèm dấu gạch ngang. Bấm mã trong sảnh hoặc trong ván để sao chép. Bỏ chọn **Hiển thị trong danh sách bàn** lúc tạo để chỉ chia sẻ mã hoặc liên kết với bạn bè.
+- **Trò chuyện thoại** nối vào đúng bàn, giữ cuộc gọi khi bắt đầu ván. Bấm tai nghe để quản lý mic và loa.
 
 Máy chủ chia mỗi người 10 lá, chỉ gửi bài riêng tới đúng ghế và cho 10 giây báo Sâm. Mỗi lượt có 15 giây. Có thể dùng **Gợi ý**, chọn từng lá rồi **Đánh bài** hoặc **Bỏ lượt**. Xem **Luật chơi** để biết cách tính xu. Máy đánh thay khi quá giờ hoặc rời bàn giữa ván. Kết quả vẫn được tính vào ví nếu rời bàn tính xu.
 

@@ -54,7 +54,7 @@ async function setup(t, options, initial = settings) {
   await host.next("room");
   const guest = await open({ type: "join", code, name: "Hà <test>" });
   const guestAuth = await guest.next("welcome");
-  return { open, host, guest, code, token, guestAuth };
+  return { open, host, guest, code, token, guestAuth, origin };
 }
 test(
   "Only the host can manage seats and rules. Rule changes cancel readiness.",
@@ -229,5 +229,81 @@ test(
       });
       assert.equal((await resumed.next("error")).reason, "invalid");
     }
+  },
+);
+
+test(
+  "Sâm directory excludes unlisted and City rooms, reports bot counts, supports code and atomic quick joins",
+  { timeout: 6000 },
+  async (t) => {
+    const { open, origin } = await setup(t);
+    const list = async () => {
+      const res = await fetch(origin + "/api/sam/tables");
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get("cache-control"), "no-store");
+      return res.json();
+    };
+    const create = async (stake, count, listed = true) => {
+      const client = await open({
+        type: "create",
+        name: "Test",
+        settings: { game: "sam", practice: true, count, stake, listed },
+      });
+      const { code, token } = await client.next("welcome");
+      await client.next("room");
+      return { ...client, code, token };
+    };
+    const quick = async (count = 0, practice = true) =>
+      open({ type: "quick", name: "Quick", count, practice });
+    const privateRoom = await create(10, 4, false);
+    assert.deepEqual(await list(), []);
+    assert.equal((await (await quick()).next("closed")).code, 4013);
+    const direct = await open({
+      type: "join",
+      code: privateRoom.code,
+      name: "Invited",
+    });
+    assert.equal((await direct.next("welcome")).code, privateRoom.code);
+    const first = await create(500, 5);
+    const second = await create(50, 4);
+    second.send({ type: "bot", slot: 1 });
+    second.send({ type: "bot", slot: 2 });
+    await second.next("room", (r) => r.seats[2]?.bot);
+    assert.deepEqual((await list())[0], {
+      code: second.code,
+      count: 4,
+      stake: 50,
+      occupied: 3,
+      bots: 2,
+      playing: false,
+      practice: true,
+    });
+    assert.equal((await (await quick(0, false)).next("closed")).code, 4010);
+    const joins = await Promise.all([quick(), quick()]);
+    const results = await Promise.all(joins.map((c) => c.next("welcome")));
+    assert.deepEqual(
+      results.map((r) => r.code).sort(),
+      [first.code, second.code].sort(),
+    );
+    assert.equal((await (await quick(4)).next("closed")).code, 4013);
+    const joining = joins[results.findIndex((r) => r.code === second.code)];
+    joining.send({ type: "ready" });
+    await second.next("room", (r) => r.seats[3]?.ready);
+    const voice = await open(
+      { game: second.code, token: second.token },
+      "/voice",
+    );
+    assert.equal((await voice.next(undefined)).members.length, 1);
+    const rejected = await open(
+      { game: first.code, token: second.token },
+      "/voice",
+    );
+    assert.equal((await rejected.next("closed")).code, 4004);
+    second.send({ type: "start" });
+    await second.next("sam");
+    assert.equal(
+      (await list()).find((r) => r.code === second.code).playing,
+      true,
+    );
   },
 );

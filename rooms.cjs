@@ -25,6 +25,7 @@ function options(s) {
       stake,
       teamSize: 1,
       practice: s.practice === true,
+      listed: s.listed === true,
     };
   }
   if (
@@ -63,6 +64,31 @@ function send(ws, msg) {
 function createRooms({ graceMs = 90000, settle } = {}) {
   const rooms = new Map();
   const reserved = new Set();
+  // Only publish the table summary. Never pass seats, tokens or cards to the directory.
+  function tables() {
+    const list = [];
+    for (const room of rooms.values()) {
+      const { settings: s, seats, host, code } = room;
+      if (s.game !== "sam" || !s.listed || !host?.ws) continue;
+      const occupied = seats.filter(Boolean).length;
+      list.push({
+        code,
+        count: s.count,
+        stake: s.stake,
+        practice: s.practice,
+        occupied,
+        bots: seats.filter((q) => q?.bot).length,
+        playing: !!room.game,
+      });
+    }
+    return list.sort(
+      (a, b) =>
+        Number(a.playing || a.occupied === a.count) -
+          Number(b.playing || b.occupied === b.count) ||
+        a.stake - b.stake ||
+        b.occupied - a.occupied,
+    );
+  }
   function invitable(id, code) {
     const room = rooms.get(code);
     if (
@@ -194,6 +220,25 @@ function createRooms({ graceMs = 90000, settle } = {}) {
           } while (rooms.has(code));
           room = { code, settings, seats: Array(settings.count).fill(null) };
           rooms.set(code, room);
+        } else if (msg.type === "quick") {
+          if (
+            typeof msg.practice !== "boolean" ||
+            ![0, 4, 5].includes(msg.count)
+          )
+            return ws.close(4000);
+          if (!msg.practice && !identity) return ws.close(4010);
+          // Choose and allocate in the same synchronous step, including for competing joins.
+          const choice = tables().find(
+            (t) =>
+              !t.playing &&
+              t.occupied < t.count &&
+              t.practice === msg.practice &&
+              (!msg.count || t.count === msg.count) &&
+              (t.practice ||
+                Number(identity.balance) >= minimum(t.count, t.stake)),
+          );
+          if (!choice) return ws.close(4013);
+          room = rooms.get(choice.code);
         } else if (msg.type === "join") {
           room = rooms.get(msg.code);
           if (!room) return ws.close(4004);
@@ -416,6 +461,6 @@ function createRooms({ graceMs = 90000, settle } = {}) {
     }
     rooms.clear();
   }
-  return { connect, audio, close, invitable };
+  return { connect, audio, close, invitable, tables };
 }
 module.exports = { createRooms };

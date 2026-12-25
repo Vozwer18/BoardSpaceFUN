@@ -6,6 +6,8 @@
   },
   "scripts": {
     "start": "node server.cjs",
+    "db:setup": "node db-setup.cjs",
+    "start:render": "node db-setup.cjs --render && node server.cjs",
     "test": "node tests/engine.cjs && node --test tests/*.test.cjs"
   },
   "dependencies": {

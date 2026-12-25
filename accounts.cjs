@@ -7,16 +7,17 @@ const {
 } = require("node:crypto");
 const derive = require("node:util").promisify(scrypt);
 
-function accountPool(url) {
-  if (!url) return null;
+function mysqlOptions(url) {
   const db = new URL(url);
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(db.hostname);
-  return createPool({
+  return {
     host: db.hostname,
     port: Number(db.port || 3306),
     user: decodeURIComponent(db.username),
     password: decodeURIComponent(db.password),
-    database: db.pathname.slice(1) || "boardspace",
+    database: ["/defaultdb", "/", ""].includes(db.pathname)
+      ? "boardspace"
+      : db.pathname.slice(1),
     ssl: local
       ? undefined
       : {
@@ -30,7 +31,7 @@ function accountPool(url) {
     connectTimeout: 6000,
     supportBigNumbers: true,
     bigNumberStrings: true,
-  });
+  };
 }
 const keyFor = (password, salt) =>
   derive(password, salt, 64, {
@@ -59,7 +60,7 @@ async function transaction(pool, run) {
 }
 
 function createAccounts(url) {
-  const pool = accountPool(url);
+  const pool = url ? createPool(mysqlOptions(url)) : null;
   const { service, identity, settle } = require("./community.cjs").community(
     pool,
     transaction,
@@ -265,4 +266,4 @@ function createAccounts(url) {
   }
   return { request, identity, settle, close: () => pool?.end() };
 }
-module.exports = { createAccounts };
+module.exports = { createAccounts, mysqlOptions };

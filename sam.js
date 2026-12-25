@@ -25,7 +25,96 @@ const sam = (() => {
     [37, 42, 44, 51].map((c) => card(c, false, true)).join("") +
     "</span>";
   const cover = () => '<span class="cover samCover">' + fan() + "</span>";
+  let pollTables, tableRequest;
+  function directory() {
+    return `<div class="samBrowse">
+     <h2>${icon("users-round")}${t("Public tables", "Danh sách bàn")} <span id="tableTotal"></span></h2>
+     <div class="samFilters">
+      <select id="seatFilter" aria-label="${t("Table size", "Số ghế")}">
+       <option value="0">${t("All sizes", "Tất cả bàn")}</option>
+       <option value="4">4 ${t("seats", "người")}</option>
+       <option value="5">5 ${t("seats", "người")}</option>
+      </select>
+      <select id="tableMode" aria-label="${t("Mode", "Chế độ")}">
+       <option value="practice">${t("Practice", "Chơi thử")}</option>
+       <option value="coins" ${account ? "selected" : ""}>${t("Coins", "Tính xu")}</option>
+      </select>
+      ${btn(icon("zap") + t("Quick join", "Vào nhanh"), "sam.quick()", "samGold")}
+     </div>
+     <small>${t("Quick join picks the lowest eligible stake. Confirm with Ready in the lobby.", "Vào nhanh chọn mức cược phù hợp thấp nhất. Bấm Sẵn sàng tại bàn để chơi.")}</small>
+     <div class="tableHead"><span>${t("Room code", "Mã phòng")}</span><span>${t("Players", "Người")}</span><span>${t("Coins/card", "Xu/lá")}</span><span></span></div>
+     <div id="samTables" aria-live="polite">${t("Loading…", "Đang tải…")}</div>
+     <div class="samByCode">${btn(icon("door-open") + t("Join with code", "Vào bằng mã phòng"), "online.enter('')")}${btn(t("Refresh", "Làm mới"), "sam.refreshTables()")}</div>
+    </div>`;
+  }
+  function filter() {
+    return {
+      count: Number($("#seatFilter").value),
+      practice: $("#tableMode").value === "practice",
+    };
+  }
+  function quick() {
+    const f = filter();
+    if (!account && !f.practice)
+      return online.notice(
+        t("Sign in to play for coins", "Hãy đăng nhập để chơi tính xu"),
+      );
+    online.joinTable({ type: "quick", ...f });
+  }
+  async function refreshTables() {
+    const list = $("#samTables");
+    if (!list) return;
+    tableRequest?.abort();
+    const controller = (tableRequest = new AbortController());
+    try {
+      const response = await fetch("/api/sam/tables", {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (!response.ok) throw Error();
+      const rows = await response.json();
+      if (!list.isConnected || controller.signal.aborted) return;
+      const f = filter();
+      const visible = rows.filter(
+        (s) => s.practice === f.practice && (!f.count || f.count === s.count),
+      );
+      $("#tableTotal").textContent = visible.length;
+      const content =
+        visible
+          .map((s) => {
+            const blocked = s.playing
+              ? t("Playing", "Đang chơi")
+              : s.count === s.occupied
+                ? t("Full", "Đã đầy")
+                : !s.practice && !account
+                  ? t("Sign in", "Cần đăng nhập")
+                  : !s.practice &&
+                      social.balance < samRules.minimum(s.count, s.stake)
+                    ? t("Low balance", "Thiếu xu")
+                    : "";
+            return `<div class="tableItem"><strong>${s.code.slice(0, 4)}-${s.code.slice(4)}</strong><span>${s.occupied}/${s.count}${s.bots ? "<small>" + s.bots + t(" bots", " máy") + "</small>" : ""}</span><span>${coinAmount(s.stake)}</span>${blocked ? "<small>" + blocked + "</small>" : btn(t("Join", "Vào"), "online.joinTable({type:'join',code:'" + s.code + "'})", "green")}</div>`;
+          })
+          .join("") ||
+        `<div class="noTables">${icon("spade")}<strong>${t("No tables yet", "Chưa có bàn phù hợp")}</strong>${t("Change the filters or start a new table.", "Đổi bộ lọc hoặc tạo bàn mới để mời bạn bè.")}</div>`;
+      if (list.dataset.last !== content) {
+        list.innerHTML = content;
+        list.dataset.last = content;
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        delete list.dataset.last;
+        list.textContent = t(
+          "Unable to load tables. Try Refresh.",
+          "Không tải được danh sách bàn. Hãy bấm Làm mới.",
+        );
+        $("#tableTotal").textContent = "";
+      }
+    }
+  }
+
   function clear() {
+    clearInterval(pollTables);
+    tableRequest?.abort();
     clearInterval(clock);
     state = room = null;
     selection = [];
@@ -50,15 +139,16 @@ const sam = (() => {
  <div class="samBets">${[10, 100, 1000, 50000].map((n) => '<button type="button" data-bet="' + n + '">' + coinAmount(n) + "</button>").join("")}</div>
  <small id="requiredCoins"></small>
  ${account ? '<label class="practiceCheck"><input type="checkbox" name="practice"> ' + t("Practice · no wallet changes", "Chơi thử · không thay đổi số dư") + "</label>" : "<small>" + t("Guest practice · sign in for coin tables", "Khách chơi thử · đăng nhập để chơi tính xu") + "</small>"}
+ <label class="practiceCheck"><input type="checkbox" name="listed" checked> ${t("Show in public tables", "Hiển thị trong danh sách bàn")}</label>
  <button class="green">${t("Create table", "Tạo bàn")}</button>
- <button type="button" onclick="online.enter('')">${t("Join with code", "Vào bàn bằng mã")}</button>
- </form></div>`;
+ </form>${directory()}</div>`;
     const form = $("#samCreate"),
       fields = form.elements;
     const config = () => ({
       game: "sam",
       count: +fields.seats.value,
       stake: +fields.stake.value,
+      listed: fields.listed.checked,
       practice: !account || !!fields.practice?.checked,
     });
     function refresh() {
@@ -80,6 +170,11 @@ const sam = (() => {
     );
     refresh();
     social.refresh();
+    $("#seatFilter").onchange = $("#tableMode").onchange = refreshTables;
+    refreshTables();
+    pollTables = setInterval(() => {
+      if (!document.hidden) refreshTables();
+    }, 4000);
     form.onsubmit = (e) => {
       e.preventDefault();
       const s = config();
@@ -264,7 +359,7 @@ const sam = (() => {
         (state.chain ? " · ×" + state.transfers.at(-1).multiple : "") +
         "</small>"
       : '<div class="feltMark">♠ ♥ ♦ ♣<br>Sâm lốc</div>';
-    main.innerHTML = `<div class="samTop"><span>${summary(room.settings)}${room.settings.practice ? "" : ' · <span class="coin">★</span> <span data-wallet>' + coinAmount(social.balance || 0) + "</span>"}</span>${btn(t("Rules", "Luật chơi"), "sam.rules()")}</div>
+    main.innerHTML = `<div class="samTop">${btn(room.code.slice(0, 4) + "-" + room.code.slice(4) + " " + icon("copy"), "online.copyCode()", "inGameCode")}<span>${summary(room.settings)}${room.settings.practice ? "" : ' · <span class="coin">★</span> <span data-wallet>' + coinAmount(social.balance || 0) + "</span>"}</span>${btn(t("Rules", "Luật chơi"), "sam.rules()")}</div>
  <div class="felt"><div class="opponents">${others.map((p, i) => opponent(p, positions[i])).join("")}</div>
  <div class="samCenter">${center}</div>
  <div class="samSelf">${face(room.seats[self].pic)}${name(self)}${state.caller !== null ? " · " + t("Declared by ", "Báo Sâm · ") + name(state.caller) : ""} <span id="samTime"></span></div>
@@ -283,6 +378,8 @@ const sam = (() => {
       }
     },
     cover,
+    quick,
+    refreshTables,
     summary,
     menu,
     clear,

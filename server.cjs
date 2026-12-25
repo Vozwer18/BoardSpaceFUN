@@ -56,6 +56,13 @@ function createServer(options) {
   const accounts = createAccounts(options?.mysqlUrl ?? process.env.MYSQL_URL);
   const games = createRooms({ ...options, settle: accounts.settle });
   const server = http.createServer((req, res) => {
+    if (req.method === "GET" && req.url === "/api/sam/tables")
+      return res
+        .writeHead(200, {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+        })
+        .end(JSON.stringify(games.tables()));
     if (req.url.startsWith("/api/"))
       return accounts.request(req, res, games.invitable);
     serve(req, res);

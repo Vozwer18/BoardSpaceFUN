@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: boardspacefun
+    runtime: node
+    plan: free
+    branch: main
+    buildCommand: npm ci --omit=dev
+    startCommand: npm run start:render
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: MYSQL_URL
+        sync: false
+      - key: MYSQL_CA
+        sync: false
+      - key: MYSQL_SETUP
+        value: "true"

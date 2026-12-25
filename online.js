@@ -9,6 +9,10 @@ const online = (() => {
     retry,
     attempt = 0;
   const errors = {
+    4013: L(
+      "No matching table with a free seat. Try another filter or create one.",
+      "Chưa có bàn trống phù hợp. Hãy đổi bộ lọc hoặc tạo bàn.",
+    ),
     4010: L("Sign in to join a coin table", "Đăng nhập để vào bàn tính xu"),
     4011: L("Already at a coin table", "Bạn đang có ghế tại một bàn tính xu"),
     4012: L("Not enough coins for this stake", "Không đủ xu cho mức cược này"),
@@ -94,6 +98,12 @@ const online = (() => {
     modal.close();
   }
   function fail(reason) {
+    if (!auth && sam.active && document.querySelector("#samTables")) {
+      socket = null;
+      notice((errors[reason] || errors.offline)());
+      sam.refreshTables();
+      return;
+    }
     const back = sam.active ? sam.menu : menu;
     leave();
     back();
@@ -176,6 +186,17 @@ const online = (() => {
       );
     };
   }
+  function joinTable(fields) {
+    if (socket) return;
+    sfx.enable();
+    notice(t("Connecting…", "Đang kết nối…"), true);
+    connect({
+      ...fields,
+      name: user.trim() || t("Guest", "Khách"),
+      pic: pic < 0 ? mascot : pic,
+      mascot,
+    });
+  }
   function enter(code = null, config = null) {
     const create = code === null;
     pop(
@@ -241,6 +262,19 @@ const online = (() => {
   }
   function link() {
     return location.origin + location.pathname + "#room=" + room.code;
+  }
+  async function copyCode() {
+    if (!room) return;
+    try {
+      await navigator.clipboard.writeText(room.code);
+      notice(t("Room code copied", "Đã sao chép mã phòng"));
+    } catch {
+      pop(
+        t("Room code", "Mã phòng"),
+        '<input id="roomCodeField" readonly value="' + room.code + '">',
+      );
+      $("#roomCodeField").select();
+    }
   }
   async function copy() {
     try {
@@ -342,12 +376,16 @@ const online = (() => {
       count +
       t(" players · ", " người · ") +
       (isSam
-        ? sam.summary(room.settings)
+        ? sam.summary(room.settings) +
+          " · " +
+          (room.settings.listed
+            ? t("Public", "Công khai")
+            : t("Private", "Riêng tư"))
         : teamLabel(teamSize) + " · " + minutes + t(" min", " phút")) +
       "</small></div>" +
       btn(
         "<span>" + t("Room ", "Phòng ") + code + "</span>" + icon("copy"),
-        "online.copy()",
+        "online.copyCode()",
         "roomCode",
       ) +
       btn(icon("share-2") + t("Invite", "Mời bạn"), "social.open()", "green") +
@@ -359,6 +397,9 @@ const online = (() => {
       "</div>" +
       '<div class="netFooter">' +
       btn(t("Leave", "Rời phòng"), isSam ? "sam.menu()" : "menu()") +
+      (isSam
+        ? btn(t("Voice chat", "Trò chuyện thoại"), "voice.open()", "samVoice")
+        : "") +
       btn(
         icon("settings") + t("Game settings", "Luật phòng"),
         isSam ? "sam.rules()" : "online.rules()",
@@ -557,6 +598,8 @@ const online = (() => {
   });
   return {
     enter,
+    joinTable,
+    copyCode,
     notice,
     play: (fields) => send("answer", fields),
     get code() {

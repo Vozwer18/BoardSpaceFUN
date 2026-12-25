@@ -122,34 +122,239 @@
 }
 .samSetup {
   display: grid;
-  grid-template-columns: 0.9fr 1fr;
-  max-width: 52em;
-  width: 95%;
-  padding: 0.65em;
-  gap: 0.8em;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+  width: min(96vw, 68em);
+  font-size: clamp(14px, min(1.3vw, 1.98vh), 1rem);
+  padding: 0.75em;
+  gap: 0.7em;
   border: 2px solid #f2c26e;
   box-shadow: 0 20px 40px #00291988;
 }
 .samWelcome {
+  grid-column: 1/-1;
   border-radius: 0.7em;
-  padding: 2em 1em;
+  padding: 0.8em 1.15em;
   color: #fffbea;
-  display: grid;
-  justify-items: center;
-  align-content: center;
+  display: flex;
+  align-items: center;
   gap: 1em;
   overflow: hidden;
 }
 .samWelcome h1 {
   color: #ffdd89;
   margin: 0;
-  font-size: 3em;
-  letter-spacing: -0.04em;
+  font-size: 2em;
+  letter-spacing: -0.035em;
 }
 .samWelcome .samFan {
-  --cw: min(7.5vw, 5.6rem);
-  margin-bottom: 1em;
+  --cw: 2.6em;
+  margin: 0 0.85em;
+  transform: translateY(10%);
 }
+.samWelcome button {
+  margin-left: auto;
+}
+.samPurse {
+  margin-left: auto;
+  color: #ffde85;
+}
+.samBrowse {
+  padding: 1.2em;
+  background: #fffdf7;
+  border: 1px solid #cfdbb0;
+  border-radius: 0.8em;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.75em;
+}
+.samBrowse h2 {
+  margin: 0;
+}
+#tableTotal {
+  margin-left: auto;
+  font-size: 0.75em;
+  background: #125131;
+  color: #fff;
+  border-radius: 1.25em;
+  padding: 0.15em 0.6em;
+}
+.samFilters,
+.samByCode {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+}
+.samFilters select {
+  color: #0d3c20;
+  font: inherit;
+  font-size: 0.92em;
+  flex: 1;
+  min-width: 0;
+  border-radius: 0.6em;
+  border: 1px solid #adc798;
+  background: #f5faeb;
+  padding: 0.54em 0.38em;
+}
+.samFilters button,
+.samByCode button {
+  padding: 0.48em 0.7em;
+}
+.samByCode {
+  justify-content: space-between;
+  border-top: 1px solid #d5dfca;
+  padding-top: 0.8em;
+}
+.samByCode button:last-child {
+  border-color: transparent;
+  background: transparent;
+}
+.samBrowse > small {
+  color: #55734e;
+  text-align: left;
+  font-size: 0.8em;
+  line-height: 1.33;
+}
+.tableHead,
+.tableItem {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1.55fr 0.85fr 1fr 1fr;
+  padding: 0.5em;
+  gap: 0.15em;
+}
+.tableHead {
+  border-radius: 0.55em;
+  background: #115630;
+  color: white;
+  font-size: 0.85em;
+}
+.tableItem {
+  border-bottom: 1px solid #d1e1bf;
+  font-size: 0.94em;
+}
+.tableItem strong {
+  font-variant-numeric: tabular-nums;
+}
+.tableItem span:nth-child(3) {
+  color: #935009;
+}
+.tableItem small {
+  display: block;
+  color: #587452;
+}
+.tableItem button {
+  font-size: 0.93em;
+  padding: 0.36em 0.24em;
+}
+#samTables {
+  flex: 1 1 0px;
+  height: 0;
+  min-height: 10em;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.noTables {
+  height: 100%;
+  min-height: 10em;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.55em;
+  font-size: 0.9em;
+  color: #5b734d;
+}
+.noTables strong {
+  font-size: 1.23em;
+  color: #174531;
+}
+.noTables i {
+  font-size: 2.2em;
+  color: #97b984;
+  margin: 0;
+}
+.inGameCode i {
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .samFilters,
+  .samByCode {
+    font-size: 0.91em;
+  }
+  .samSetup {
+    width: 100%;
+  }
+  .samBrowse {
+    padding: 0.65em;
+  }
+}
+@media (max-width: 740px) {
+  .samSetup {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.5em;
+    gap: 0.55em;
+  }
+  .samWelcome {
+    gap: 0.4em;
+    justify-content: space-between;
+    padding: 0.6em;
+    flex-wrap: wrap;
+  }
+  .samWelcome .samFan {
+    --cw: 1.45em;
+    margin-inline: 0.6em;
+  }
+  .samWelcome h1 {
+    font-size: 1.34em;
+  }
+  .samWelcome > div:not(.samPurse) {
+    display: none;
+  }
+  .samWelcome button {
+    font-size: 0.86em;
+  }
+  .samPurse {
+    font-size: 0.88em;
+  }
+  .samBrowse {
+    grid-row: 2;
+  }
+  .samFilters button {
+    padding: 0.45em;
+  }
+  .samFilters button i {
+    display: none;
+  }
+  .samFilters select {
+    font-size: 1em;
+  }
+  .tableItem {
+    font-size: 0.86em;
+  }
+  .tableHead {
+    font-size: 0.8em;
+  }
+  #samTables {
+    flex: auto;
+    height: auto;
+    max-height: 13em;
+    min-height: 5em;
+  }
+  .noTables {
+    min-height: 5em;
+  }
+  .noTables i {
+    display: none;
+  }
+  .samTop {
+    font-size: 0.83em;
+  }
+  .samTop button {
+    flex: none;
+    padding: 0.4em;
+  }
+}
+
 #samCreate {
   display: grid;
   text-align: left;
@@ -460,24 +665,6 @@
   .samWorld {
     min-height: calc(100dvh - 90px);
     padding: 0.7em;
-  }
-  .samSetup {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
-  .samWelcome {
-    padding: 1em;
-    gap: 0.6em;
-    grid-template-columns: 1fr 1fr;
-    align-items: center;
-  }
-  .samWelcome .samFan {
-    --cw: 10vw;
-    grid-row: span 2;
-    margin: 0;
-  }
-  .samWelcome h1 {
-    font-size: 1.85em;
   }
   #samCreate {
     padding: 0.7em;

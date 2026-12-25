@@ -6,3 +6,5 @@
 !assets/
 !package.json
 !package-lock.json
+!database/
+database/*.md
