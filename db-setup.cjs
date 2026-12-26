@@ -1,5 +1,5 @@
 // Only this administrative command can run multiple statements. The SQL input
-// comes exclusively from the three checked-in schema files.
+// comes exclusively from the checked-in schema files.
 const { createConnection } = require("mysql2/promise");
 const { readFile } = require("node:fs/promises");
 const path = require("node:path");
@@ -21,6 +21,7 @@ async function setup() {
         "001_platform.sql",
         "002_city_fortune.sql",
         "003_sam_loc.sql",
+        "004_phom.sql",
       ]) {
         await db.query(
           await readFile(path.join(__dirname, "database", file), "utf8"),
@@ -31,6 +32,7 @@ async function setup() {
     await db.query("SELECT balance FROM boardspace.wallets LIMIT 0");
     await db.query("SELECT expires_utc FROM boardspace.gift_codes LIMIT 0");
     await db.query("SELECT hand_id FROM sam_loc.settlements LIMIT 0");
+    await db.query("SELECT hand_id FROM phom.settlements LIMIT 0");
     console.log("MySQL schema ready");
   } finally {
     await db.end();

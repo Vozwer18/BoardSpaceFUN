@@ -1,3 +1,4 @@
+const { recordPhom } = require("./phom-store.cjs");
 const { changeCoins, settlePlayers } = require("./wallet.cjs");
 const { createHash } = require("node:crypto");
 function community(pool, transaction) {
@@ -15,11 +16,15 @@ function community(pool, transaction) {
   }
   async function settle(summary) {
     return transaction(pool, async (db) => {
-      const [receipt] = await db.execute(
-        "INSERT IGNORE INTO sam_loc.settlements(hand_id,summary) VALUES (?,?)",
-        [summary.id, JSON.stringify(summary)],
-      );
-      if (!receipt.affectedRows) return;
+      if (summary.game === "phom") {
+        if (!(await recordPhom(db, summary))) return;
+      } else {
+        const [receipt] = await db.execute(
+          "INSERT IGNORE INTO sam_loc.settlements(hand_id,summary) VALUES (?,?)",
+          [summary.id, JSON.stringify(summary)],
+        );
+        if (!receipt.affectedRows) return;
+      }
       await settlePlayers(db, summary.players);
     });
   }

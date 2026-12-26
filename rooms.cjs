@@ -1,6 +1,9 @@
-const { randomBytes, randomInt } = require("node:crypto");
+const { randomBytes, randomInt, randomUUID } = require("node:crypto");
 const { durations } = require("./game-data.js");
 const { createMatch } = require("./room-engine.cjs");
+const { createPhom } = require("./phom-engine.cjs");
+const cardGame = (s) => s?.game === "sam" || s?.game === "phom";
+const seatsRequired = (s) => (s.game === "phom" ? 4 : 2);
 const { createSam } = require("./sam-engine.cjs");
 const { minimum } = require("./sam-rules.js");
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -16,11 +19,22 @@ const botNames = [
 ];
 
 function options(s) {
-  if (s?.game === "sam") {
+  if (cardGame(s)) {
     const { count, stake } = s;
-    if (![4, 5].includes(count) || !inRange(stake, 10, 50000)) return null;
+    if (
+      (s.game === "phom" && count !== 4) ||
+      ![4, 5].includes(count) ||
+      !inRange(stake, 10, 50000)
+    )
+      return null;
     return {
-      game: "sam",
+      game: s.game,
+      ...(s.game === "phom"
+        ? {
+            enableUKhan: s.enableUKhan !== false,
+            enableDenChot: s.enableDenChot !== false,
+          }
+        : {}),
       count,
       stake,
       teamSize: 1,
@@ -65,11 +79,11 @@ function createRooms({ graceMs = 90000, settle } = {}) {
   const rooms = new Map();
   const reserved = new Set();
   // Only publish the table summary. Never pass seats, tokens or cards to the directory.
-  function tables() {
+  function tables(game = "sam") {
     const list = [];
     for (const room of rooms.values()) {
       const { settings: s, seats, host, code } = room;
-      if (s.game !== "sam" || !s.listed || !host?.ws) continue;
+      if (!cardGame(s) || s.game !== game || !s.listed || !host?.ws) continue;
       const occupied = seats.filter(Boolean).length;
       list.push({
         code,
@@ -93,19 +107,19 @@ function createRooms({ graceMs = 90000, settle } = {}) {
     const room = rooms.get(code);
     if (
       room &&
-      (!room.game || room.settings.game === "sam") &&
+      (!room.game || cardGame(room.settings)) &&
       room.seats.includes(null) &&
       room.seats.some((q) => q?.ws && q.playerId === id)
     )
       return room.settings;
   }
   function paid(room) {
-    return room.settings.game === "sam" && !room.settings.practice;
+    return cardGame(room.settings) && !room.settings.practice;
   }
   function release(room, p) {
     if (paid(room) && p.playerId) reserved.delete(p.playerId);
   }
-  async function finishSam(room, summary) {
+  async function finishCards(room, summary) {
     await settle(summary);
     for (const change of summary.players) {
       const p = room.seats[change.i];
@@ -122,7 +136,7 @@ function createRooms({ graceMs = 90000, settle } = {}) {
     release(room, p);
     room.seats[room.seats.indexOf(p)] = null;
   }
-  function startSam(room) {
+  function startCards(room) {
     const { seats, settings } = room;
     clearTimeout(room.timer);
     room.nextAt = null;
@@ -143,14 +157,22 @@ function createRooms({ graceMs = 90000, settle } = {}) {
         p.ready = p.bot;
       }
     const participants = seats.slice();
-    room.game = createSam(
+    const createCards = settings.game === "phom" ? createPhom : createSam;
+    room.game = createCards(
       settings,
       seats,
       (i, msg) => send(seats[i]?.ws, msg),
-      (summary) => finishSam(room, summary),
+      (summary) => finishCards(room, summary),
       undefined,
       {
         first,
+        room: {
+          id: room.id,
+          code: room.code,
+          listed: settings.listed,
+          enableUKhan: settings.enableUKhan,
+          enableDenChot: settings.enableDenChot,
+        },
         onDone({ winner }) {
           // A new occupant cannot inherit the winner's priority.
           room.lastWinner = participants[winner];
@@ -183,7 +205,7 @@ function createRooms({ graceMs = 90000, settle } = {}) {
       return rooms.delete(room.code);
     }
     if (
-      seats.filter(Boolean).length < 2 ||
+      seats.filter(Boolean).length < seatsRequired(settings) ||
       seats.some((p) => p && !p.bot && !p.ws)
     ) {
       if (!force) return lobby(room);
@@ -196,7 +218,7 @@ function createRooms({ graceMs = 90000, settle } = {}) {
         }
       return lobby(room);
     }
-    startSam(room);
+    startCards(room);
   }
   function find(room, token) {
     return (
@@ -211,7 +233,7 @@ function createRooms({ graceMs = 90000, settle } = {}) {
       p
         ? {
             name: p.name,
-            ...(room.settings.game === "sam"
+            ...(cardGame(room.settings)
               ? {
                   watching: !!p.watching,
                   kicked: !!p.kicked,
@@ -249,7 +271,7 @@ function createRooms({ graceMs = 90000, settle } = {}) {
     if (i < 0) return;
     p.audio?.close(4004);
     if (
-      room.settings.game === "sam" &&
+      cardGame(room.settings) &&
       room.game &&
       !room.game.done &&
       !p.watching
@@ -276,7 +298,7 @@ function createRooms({ graceMs = 90000, settle } = {}) {
       rooms.delete(room.code);
       return;
     }
-    if (room.game && room.settings.game !== "sam") {
+    if (room.game && !cardGame(room.settings)) {
       room.seats[i] = {
         bot: true,
         name: p.name,
@@ -326,7 +348,12 @@ function createRooms({ graceMs = 90000, settle } = {}) {
               () => alphabet[randomInt(alphabet.length)],
             ).join("");
           } while (rooms.has(code));
-          room = { code, settings, seats: Array(settings.count).fill(null) };
+          room = {
+            id: randomUUID(),
+            code,
+            settings,
+            seats: Array(settings.count).fill(null),
+          };
           rooms.set(code, room);
         } else if (msg.type === "quick") {
           if (
@@ -336,7 +363,7 @@ function createRooms({ graceMs = 90000, settle } = {}) {
             return ws.close(4000);
           if (!msg.practice && !identity) return ws.close(4010);
           // Choose and allocate in the same synchronous step, including for competing joins.
-          const choice = tables().find(
+          const choice = tables(msg.game === "phom" ? "phom" : "sam").find(
             (t) =>
               !t.playing &&
               t.occupied < t.count &&
@@ -350,7 +377,7 @@ function createRooms({ graceMs = 90000, settle } = {}) {
         } else if (msg.type === "join") {
           room = rooms.get(msg.code);
           if (!room) return ws.close(4004);
-          if (room.game && room.settings.game !== "sam") return ws.close(4005);
+          if (room.game && !cardGame(room.settings)) return ws.close(4005);
         } else return ws.close(4000);
         const i = room.seats.indexOf(null);
         if (i < 0) return ws.close(4006);
@@ -416,7 +443,7 @@ function createRooms({ graceMs = 90000, settle } = {}) {
       const i = room.seats.indexOf(p),
         host = p === room.host;
       const { seats, settings, game } = room;
-      if (settings.game === "sam" && msg.type === "kick") {
+      if (cardGame(settings) && msg.type === "kick") {
         const target = seats[msg.slot];
         if (
           !host ||
@@ -434,7 +461,7 @@ function createRooms({ graceMs = 90000, settle } = {}) {
       }
       if (game) {
         if (
-          settings.game === "sam" &&
+          cardGame(settings) &&
           game.done &&
           msg.type === "ready" &&
           msg.id === game.id
@@ -447,7 +474,7 @@ function createRooms({ graceMs = 90000, settle } = {}) {
           if (!game.answer(i, msg)) reject("invalid");
         } else if (msg.type === "control") game.resume(i);
         else if (
-          settings.game !== "sam" &&
+          !cardGame(settings) &&
           host &&
           game.done &&
           msg.type === "again"
@@ -492,7 +519,7 @@ function createRooms({ graceMs = 90000, settle } = {}) {
           break;
         }
         case "rules": {
-          if (!host || settings.game === "sam" || msg.settings?.game === "sam")
+          if (!host || cardGame(settings) || cardGame(msg.settings))
             return reject("invalid");
           const next = options(msg.settings);
           if (
@@ -515,7 +542,7 @@ function createRooms({ graceMs = 90000, settle } = {}) {
           seats.forEach((q, j) => {
             if (q) groups.add(Math.floor(j / settings.teamSize));
           });
-          if (groups.size < 2) return reject("teams");
+          if (groups.size < seatsRequired(settings)) return reject("teams");
           if (
             paid(room) &&
             seats.some(
@@ -526,7 +553,7 @@ function createRooms({ graceMs = 90000, settle } = {}) {
             )
           )
             return reject("funds");
-          if (settings.game === "sam") return startSam(room);
+          if (cardGame(settings)) return startCards(room);
           room.game = createMatch(
             settings,
             seats,

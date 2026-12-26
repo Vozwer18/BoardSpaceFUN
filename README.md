@@ -16,6 +16,15 @@ npm start
 
 Mở [localhost:3000](http://localhost:3000). Biến môi trường `PORT` thay đổi cổng. Để thử trên một máy, mở hai cửa sổ độc lập, tạo phòng trong cửa sổ đầu và nhập mã trong cửa sổ còn lại.
 
+## Phỏm
+
+Chọn **Trò chơi bài → Phỏm** để tạo bàn riêng hoặc vào bàn công khai. Cần đủ bốn ghế, có thể thêm máy. Bàn chơi thử dùng được cho khách. Bàn tính xu dùng ví tài khoản, cược cơ bản 10–50.000 xu, số dư tối thiểu ×20 như Sâm lốc. Trước khi chơi tính xu, chạy [004_phom.sql](database/004_phom.sql) trên máy chủ có ví chung.
+
+- Người thắng ván trước đi đầu. Nếu chưa có người thắng, máy chọn ngẫu nhiên. Ván đi ngược chiều kim đồng hồ, mỗi thao tác có 15 giây, máy đi thay khi hết giờ.
+- Ăn hoặc bốc nọc rồi chọn một lá để đánh. Các lá ăn có dấu vàng. Máy chủ chặn việc đánh lá đã ăn hoặc phá phỏm bắt buộc. Có thể xếp A–2–3 và Q–K–A. Vòng 4 dùng **Hạ phỏm** để xác nhận bộ gợi ý, **Gửi** để gửi các lá phù hợp rồi đánh lá cuối.
+- Tiền ăn thường lần lượt ×1, ×2, ×3. Ăn chốt ×4. Khi không ai Ù, nhì, ba, tư trả ×1, ×2, ×3. Móm trả ×5 thay tiền thứ hạng. Bằng điểm hay cùng móm thì hạ trước xếp trên.
+- Ù thường, Ù khan và Ù gửi thu ×5 mỗi nhà, Ù tròn ×10. Chủ bàn có thể tắt Ù khan hoặc đền chốt. Người cho ăn ba cây phải đền thay cả bàn. Nếu không có trường hợp này và bật đền chốt, người bị ăn chốt gần nhất đền thay. Các khoản ăn cây tính riêng, tổng số xu trả giới hạn ở số dư đầu ván và chia theo tỷ lệ.
+
 ## Sâm lốc
 
 Vào **Trò chơi bài → Sâm lốc**, chọn 4 hoặc 5 ghế, mức cược 10–50.000 xu/lá. Chủ bàn dùng nút +/− Máy ở từng ghế. Có thể bắt đầu từ hai người kể cả máy. Khách chơi thử. Tài khoản đăng nhập có thể chọn chơi thử hoặc tính xu. Bàn tính xu yêu cầu số dư tối thiểu bằng 20 lần mức cược mỗi lá cho cả hai cỡ bàn. Một tài khoản chỉ tham gia một bàn tính xu cùng lúc.
@@ -33,7 +42,7 @@ Máy chủ chia mỗi người 10 lá, chỉ gửi bài riêng tới đúng gh�
 
 ## Bạn bè và lời mời
 
-Sau khi đăng nhập, mở **Bạn bè**, nhập tên đăng nhập của bạn mình và gửi yêu cầu. Khi người kia đồng ý, cả hai có thể dùng **Mời bạn → Mời ngay** trong sảnh online của Sâm lốc và Cờ tỷ phú. Lời mời hết hạn sau hai phút hoặc khi phòng đóng, đầy hay bắt đầu ván. Nút mời cũng cho phép sao chép liên kết.
+Sau khi đăng nhập, mở **Bạn bè**, nhập tên đăng nhập của bạn mình và gửi yêu cầu. Khi người kia đồng ý, cả hai có thể dùng **Mời bạn → Mời ngay** trong sảnh online của Phỏm, Sâm lốc và Cờ tỷ phú. Lời mời hết hạn sau hai phút hoặc khi phòng đóng, đầy hay bắt đầu ván. Nút mời cũng cho phép sao chép liên kết.
 
 ## Cờ tỷ phú online
 

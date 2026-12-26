@@ -122,7 +122,9 @@ function header(game = false) {
     ) +
     (game
       ? "<strong>" +
-        (sam.active ? icon("spade") + "Sâm lốc" : icon("building-2") + city()) +
+        (sam.active
+          ? icon("spade") + sam.title()
+          : icon("building-2") + city()) +
         '</strong><div id="voiceControls">' +
         voice.headerButtons() +
         "</div>" +
@@ -189,10 +191,16 @@ function catalog(query = "") {
       k === 1 && norm("Sâm lốc Sam Loc").includes(norm(query.trim()))
         ? btn(
             sam.cover() + "<small>Online</small>Sâm lốc",
-            "sam.menu()",
+            "sam.menu('sam')",
             "tile live",
           )
         : "";
+    if (k === 1 && norm("Phỏm Tá lả Phom").includes(norm(query.trim())))
+      cards += btn(
+        phomView.cover() + "<small>Online</small>Phỏm",
+        "sam.menu('phom')",
+        "tile live",
+      );
     for (let i = k * 4; i < k * 4 + 4; i++)
       if (norm(games[i] + " " + names[i]).includes(norm(query.trim())))
         cards += btn(

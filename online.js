@@ -138,12 +138,13 @@ const online = (() => {
           break;
         case "room":
           room = data;
-          sam.active = room.settings.game === "sam";
+          sam.use(room.settings.game);
           if (!sam.active) apply(room.settings);
           if (!room.playing) lobby();
           else if (match?.remote) status();
           else if (sam.active) sam.sync(room);
           break;
+        case "phom":
         case "sam":
           sam.update(data, room);
           break;
@@ -301,10 +302,10 @@ const online = (() => {
     }
     sam.clear();
     const { teamSize, count } = room.settings;
-    const isSam = (sam.active = room.settings.game === "sam");
+    const cardRoom = sam.use(room.settings.game);
     screenView = lobby;
     header(true);
-    main.className = isSam ? "samWorld" : "world";
+    main.className = cardRoom ? "samWorld" : "world";
     const host = room.host === room.self,
       me = room.seats[room.self];
     const groups = new Set();
@@ -339,7 +340,7 @@ const online = (() => {
           tag +
           "</div>" +
           (p
-            ? (isSam && !you
+            ? (cardRoom && !you
                 ? btn(face(p.pic), "online.profile(" + i + ")", "seatProfile")
                 : face(p.pic)) +
               "<strong>" +
@@ -358,7 +359,7 @@ const online = (() => {
                       ? t("Ready", "Sẵn sàng")
                       : t("Waiting", "Đang chờ")) +
               "</small>" +
-              (you && !isSam
+              (you && !cardRoom
                 ? btn(
                     face(p.mascot) + t("Mascot", "Linh vật"),
                     "selectMascot()",
@@ -376,14 +377,22 @@ const online = (() => {
       .join("");
     main.innerHTML =
       '<section class="panel netPanel"><div class="netSummary"><div><strong>' +
-      (isSam ? "Sâm lốc" : maps()[map]) +
+      (cardRoom ? sam.title() : maps()[map]) +
       "</strong><small>" +
       room.seats.filter(Boolean).length +
       "/" +
       count +
       t(" players · ", " người · ") +
-      (isSam
+      (cardRoom
         ? sam.summary(room.settings) +
+          (room.settings.game === "phom"
+            ? " · Ù khan " +
+              (room.settings.enableUKhan ? "✓" : "×") +
+              " · " +
+              t("Liability", "Đền chốt") +
+              " " +
+              (room.settings.enableDenChot ? "✓" : "×")
+            : "") +
           " · " +
           (room.settings.listed
             ? t("Public", "Công khai")
@@ -403,17 +412,19 @@ const online = (() => {
       slots +
       "</div>" +
       '<div class="netFooter">' +
-      btn(t("Leave", "Rời phòng"), isSam ? "sam.menu()" : "menu()") +
-      (isSam
+      btn(t("Leave", "Rời phòng"), cardRoom ? "sam.menu()" : "menu()") +
+      (cardRoom
         ? btn(t("Voice chat", "Trò chuyện thoại"), "voice.open()", "samVoice")
         : "") +
       btn(
         icon("settings") + t("Game settings", "Luật phòng"),
-        isSam ? "sam.rules()" : "online.rules()",
+        cardRoom ? "sam.rules()" : "online.rules()",
       ) +
       (host
         ? '<button class="green startOnline" onclick="online.start()" ' +
-          (!ready || groups.size < 2 ? "disabled" : "") +
+          (!ready || groups.size < (room.settings.game === "phom" ? 4 : 2)
+            ? "disabled"
+            : "") +
           ">" +
           t("Start game", "Bắt đầu") +
           "</button>"
@@ -423,14 +434,19 @@ const online = (() => {
             "green readyOnline",
           )) +
       '</div><small class="netHint">' +
-      (host && groups.size < 2
-        ? errors.teams()
-        : host && !ready
-          ? errors.ready()
-          : t(
-              "Use the headphones to join this room’s voice chat.",
-              "Nhấn tai nghe để trò chuyện trong phòng này.",
-            )) +
+      (room.settings.game === "phom" && groups.size < 4
+        ? t(
+            "Fill all 4 seats with players or bots.",
+            "Cần đủ 4 ghế. Chủ bàn có thể thêm máy.",
+          )
+        : host && groups.size < 2
+          ? errors.teams()
+          : host && !ready
+            ? errors.ready()
+            : t(
+                "Use the headphones to join this room’s voice chat.",
+                "Nhấn tai nghe để trò chuyện trong phòng này.",
+              )) +
       "</small></section>";
   }
   function showRules() {
