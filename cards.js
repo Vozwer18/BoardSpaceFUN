@@ -303,16 +303,16 @@ function availableCards(g, p) {
     (key) => g.stock[key] > 0 && possible[key] !== false,
   );
 }
-function attack(g, c, kind, blocked = new Set()) {
+function attack(g, c, kind, blocked = new Set(), report = (f) => g.log(f)) {
   const p = c.owner;
-  if (!p || g.blocked(c, blocked)) return;
+  if (!p || g.blocked(c, blocked, report)) return;
   const before = assetValue(c);
   if (kind === "power") c.off = g.round + 3;
   else if (kind === "quake") g.clear(c);
   else c.level = Math.max(0, c.level - 1);
   const loss = before - (c.owner ? assetValue(c) : 0),
     level = c.level;
-  g.log(
+  report(
     () =>
       cardNames[kind]() +
       " · " +
@@ -353,6 +353,20 @@ async function drawCard(g, p) {
   if (key) await applyCard(g, p, key);
 }
 async function applyCard(g, p, key) {
+  const lines = [];
+  const report = (f) => {
+    g.log(f);
+    lines.push(f);
+  };
+  await resolveCard(g, p, key, report);
+  if (lines.length)
+    await g.announce(
+      "chance",
+      () => p.name() + " · " + specials.chance(),
+      lines,
+    );
+}
+async function resolveCard(g, p, key, report) {
   const title = cardNames[key],
     others = g.alive.filter((q) => q !== p);
   const decision = ticketText(key);
@@ -367,8 +381,8 @@ async function applyCard(g, p, key) {
     g.select(p, decision, g.tiles.filter(filter), true);
   const enemy = (c) => c.owner && !allied(c.owner, p);
   function credit(amount, lot) {
-    p.cash += amount;
-    g.log(
+    g.changeCash(p, amount);
+    report(
       () =>
         p.name() +
         " · " +
@@ -390,13 +404,13 @@ async function applyCard(g, p, key) {
   if (key in deltas) {
     const delta = deltas[key];
     if (delta >= 0) return credit(delta);
-    await g.pay(p, -delta, title);
+    await g.pay(p, -delta, title, null, report);
 
     return;
   }
   switch (key) {
     case "evasion":
-      await g.pay(p, 60, title);
+      await g.pay(p, 60, title, null, report);
       if (!p.out) return g.jail(p);
       break;
     case "free":
@@ -411,16 +425,18 @@ async function applyCard(g, p, key) {
       const c = await target((c) => c.owner === p && !c.guarded);
       if (c) {
         c.guarded = true;
-        g.log(() => p.name() + " · " + title() + " → " + c.name());
+        report(() => p.name() + " · " + title() + " → " + c.name());
       }
       break;
     }
     case "birthday":
-      for (const q of others) await g.pay(q, 2, title, p);
+      for (const q of others) await g.pay(q, 2, title, p, report);
       break;
     case "stimulus":
-      g.alive.forEach((q) => (q.cash += 5));
-      g.log(() => title() + t(" · Each player +", " · Mỗi người +") + money(5));
+      g.alive.forEach((q) => g.changeCash(q, 5));
+      report(
+        () => title() + t(" · Each player +", " · Mỗi người +") + money(5),
+      );
       break;
     case "tax":
       await g.jump(p, g.tiles.find((c) => c.type === "tax" && !c.path).i);
@@ -434,12 +450,12 @@ async function applyCard(g, p, key) {
       return g.land(p, true);
     case "visit": {
       const dest = g.tiles.find((c) => c.mausoleum);
-      g.log(() => p.name() + " · " + title() + " → " + dest.name());
+      report(() => p.name() + " · " + title() + " → " + dest.name());
       return g.advanceTo(p, dest.i);
     }
     case "world":
       if (g.event?.owner) return g.bookTrip(p, key);
-      g.log(L("No event yet", "Chưa có sự kiện"));
+      report(L("No event yet", "Chưa có sự kiện"));
       break;
     case "fire":
     case "quake":
@@ -451,7 +467,7 @@ async function applyCard(g, p, key) {
           (key !== "fire" || c.level > 0) &&
           (key !== "power" || c.off <= g.round),
       );
-      if (c) attack(g, c, key);
+      if (c) attack(g, c, key, undefined, report);
       break;
     }
     case "buy":
@@ -460,13 +476,13 @@ async function applyCard(g, p, key) {
       const funds = g.spendable(p);
       const c = await target((c) => enemy(c) && funds >= c.price * factor);
       if (!c) break;
-      if (g.blocked(c)) break;
+      if (g.blocked(c, undefined, report)) break;
       const price = c.price * factor;
       if (!(await g.raiseFunds(p, price, title, true))) break;
       const seller = c.owner;
-      seller.cash += price;
-      p.cash -= price;
-      g.log(
+      g.changeCash(seller, price);
+      g.changeCash(p, -price);
+      report(
         () =>
           title() +
           " · " +
@@ -487,7 +503,7 @@ async function applyCard(g, p, key) {
     case "pay": {
       const q = await opponent();
       if (q) {
-        await g.pay(p, 10, title, q);
+        await g.pay(p, 10, title, q, report);
       }
       break;
     }
@@ -498,7 +514,7 @@ async function applyCard(g, p, key) {
         if (q) {
           const value = assetValue(c);
           g.transfer(c, q);
-          g.log(
+          report(
             () =>
               title() +
               " · " +
@@ -562,7 +578,7 @@ async function applyCard(g, p, key) {
     case "accuse": {
       const q = await opponent();
       if (q) {
-        g.log(() => p.name() + " · " + title() + " → " + q.name());
+        report(() => p.name() + " · " + title() + " → " + q.name());
         if (key === "freeze") q.skip++;
         else await g.jail(q);
       }
@@ -573,9 +589,9 @@ async function applyCard(g, p, key) {
       return g.hostEvent(p, true);
     case "trap": {
       const c = await target((c) => !c.trap && c.type !== "jail");
-      if (c && !(c.guarded && g.blocked(c))) {
+      if (c && !(c.guarded && g.blocked(c, undefined, report))) {
         c.trap = true;
-        g.log(() => title() + " → " + c.name());
+        report(() => title() + " → " + c.name());
       }
       break;
     }
@@ -591,7 +607,7 @@ async function applyCard(g, p, key) {
       const c = await target((c) => adjacent(c).length);
       if (c) {
         const blocked = new Set();
-        adjacent(c).forEach((a) => attack(g, a, "fire", blocked));
+        adjacent(c).forEach((a) => attack(g, a, "fire", blocked, report));
       }
       break;
     }
@@ -600,9 +616,9 @@ async function applyCard(g, p, key) {
       if (host) {
         for (const q of g.alive)
           if (q !== host) {
-            await g.pay(q, 5, title, host);
+            await g.pay(q, 5, title, host, report);
           }
-      } else g.log(L("No exam host", "Chưa có chủ ô khoa thi"));
+      } else report(L("No exam host", "Chưa có chủ ô khoa thi"));
       break;
     }
     case "cross": {

@@ -1,4 +1,4 @@
-// Playback of local CC0 recordings. Game logic never waits for audio.
+// Local recordings and synthesized interface sounds. Game logic never waits for audio.
 const sfx = (() => {
   const clips = {
     start: ["card-fan-1", 0.75],
@@ -20,6 +20,7 @@ const sfx = (() => {
   let pendingStart = false;
   let context, master;
   let lastStep = -1,
+    lastCoin = -1,
     alternate = false;
   const volume = () => {
     const value = Number(db.sfxVolume);
@@ -52,14 +53,29 @@ const sfx = (() => {
     }
     if (context.state !== "running") context.resume().catch(() => {});
   }
-  function stop(keep) {
+  function stop(...keep) {
     pendingStart = false;
     for (const [source, key] of active)
-      if (key !== keep) {
+      if (!keep.includes(key)) {
         source.stop();
         active.delete(source);
       }
-    lastStep = -1;
+    lastStep = lastCoin = -1;
+  }
+  function tone(key, hz, delay, duration, level, tail = hz) {
+    const when = context.currentTime + delay;
+    const source = context.createOscillator(),
+      envelope = context.createGain();
+    source.frequency.setValueAtTime(hz, when);
+    source.frequency.exponentialRampToValueAtTime(tail, when + duration);
+    envelope.gain.setValueAtTime(0, when);
+    envelope.gain.linearRampToValueAtTime(level, when + 0.008);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, when + duration);
+    source.connect(envelope).connect(master);
+    active.set(source, key);
+    source.onended = () => active.delete(source);
+    source.start(when);
+    source.stop(when + duration);
   }
   function play(key) {
     if (
@@ -70,21 +86,31 @@ const sfx = (() => {
     )
       return;
     if (key === "ting") {
-      const now = context.currentTime;
-      for (const hz of [1046.5, 2093]) {
-        const tone = context.createOscillator(),
-          gain = context.createGain();
-        tone.frequency.value = hz;
-        gain.gain.setValueAtTime(0, now);
-        gain.gain.linearRampToValueAtTime(
-          hz < 2000 ? 0.11 : 0.035,
-          now + 0.009,
-        );
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
-        tone.connect(gain).connect(master);
-        tone.start(now);
-        tone.stop(now + 0.5);
+      tone(key, 1046.5, 0, 0.48, 0.11);
+      tone(key, 2093, 0, 0.48, 0.035);
+      return;
+    }
+    if (key === "coins") {
+      // A single card can collect from several players in the same frame.
+      if (context.currentTime - lastCoin < 0.22) return;
+      lastCoin = context.currentTime;
+      // Short, slightly inharmonic metal impacts.
+      for (const [time, hz] of [
+        [0, 1660],
+        [0.105, 2160],
+        [0.215, 2430],
+      ]) {
+        tone(key, hz, time, 0.3, 0.068);
+        tone(key, hz * 1.54, time, 0.14, 0.029);
+        tone(key, 590, time, 0.055, 0.07, 380);
       }
+      return;
+    }
+    if (key === "debit") {
+      // Two falling tones with a soft lower resonance.
+      tone(key, 389, 0, 0.43, 0.12, 321);
+      tone(key, 311, 0.17, 0.57, 0.145, 212);
+      tone(key, 155.5, 0.17, 0.55, 0.08, 106);
       return;
     }
     if (key === "step") {

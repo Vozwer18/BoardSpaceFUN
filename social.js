@@ -171,6 +171,7 @@ const social = (() => {
     if ($("#friendNote")) $("#friendNote").textContent = note;
   }
   function gift() {
+    sfx.enable();
     pop(
       t("Redeem code", "Nhập giftcode"),
       `<form id="giftForm"><input placeholder="Giftcode" name="code" required maxlength="32"><p role="status"></p><button class="green">${t("Redeem", "Nhận xu")}</button></form>`,
@@ -185,7 +186,7 @@ const social = (() => {
         form.querySelector("p").textContent =
           "+" + coinAmount(amount) + t(" coins", " xu");
         form.reset();
-        sfx.play("purchase");
+        sfx.play("coins");
         refresh();
       } catch (err) {
         form.querySelector("p").textContent =

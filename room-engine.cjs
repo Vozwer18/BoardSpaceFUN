@@ -46,8 +46,8 @@ function createMatch(settings, seats, emit, onError) {
     money: (n) => currency(n, map),
     t: (en, vi) => (env.vi ? vi : en),
     sfx: {
-      play(key) {
-        if (key !== "loss") emit({ type: "effect", key });
+      play(key, player) {
+        if (key !== "loss") emit({ type: "effect", key, player });
       },
     },
     roster: () =>
@@ -138,6 +138,13 @@ function createMatch(settings, seats, emit, onError) {
       destination: g.destination ?? null,
       drawing: g.drawing || null,
       card: label(g.card),
+      bulletin: g.bulletin
+        ? {
+            kind: g.bulletin.kind,
+            title: label(g.bulletin.title),
+            lines: g.bulletin.lines.map(label),
+          }
+        : null,
       event: g.event?.i,
       mult: g.mult,
       wins: g.wins,

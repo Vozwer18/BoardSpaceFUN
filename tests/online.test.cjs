@@ -28,8 +28,10 @@ async function setup(t, options, initial = settings) {
     const ws = new WebSocket(origin.replace("http", "ws") + path, { origin });
     connections.push(ws);
     const queue = [];
+    const effects = [];
     let wake;
     function enqueue(m) {
+      if (m.type === "effect") effects.push(m);
       queue.push(m);
       wake?.();
     }
@@ -47,7 +49,7 @@ async function setup(t, options, initial = settings) {
     await once(ws, "open");
     const send = (msg) => ws.send(JSON.stringify(msg));
     send(msg);
-    return { ws, next, send };
+    return { ws, next, send, effects };
   }
   const host = await open({ type: "create", settings: initial, name: "An" });
   const { code, token } = await host.next("welcome");
@@ -98,6 +100,10 @@ test(
     assert.equal(state.players[1].name, "Hà &lt;test>");
     const { question: q, id } = state;
     const [active, waiting] = q.player === 0 ? [host, guest] : [guest, host];
+    assert.ok(
+      active.effects.some((m) => m.key === "ting" && m.player === q.player),
+    );
+    assert.ok(!waiting.effects.some((m) => m.key === "ting"));
     const answer = { type: "answer", id, serial: q.serial, index: 1 };
     waiting.send(answer);
     assert.equal((await waiting.next("error")).reason, "invalid");
@@ -116,6 +122,10 @@ test(
     assert.equal(after.players[after.turn].cash, 5120);
     active.send({ ...confirm, serial: after.question.serial });
     const rolled = await waiting.next("state", (s) => s.rolling);
+    assert.ok(
+      active.effects.some((m) => m.key === "coins" && m.player === q.player),
+    );
+    assert.ok(!waiting.effects.some((m) => m.key === "coins"));
     assert.deepEqual(
       rolled.dice,
       (await active.next("state", (s) => s.rolling)).dice,

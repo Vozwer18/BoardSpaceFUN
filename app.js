@@ -10,7 +10,7 @@ let vi = db.lang === "vi",
   match;
 const t = (a, b) => (vi ? b : a),
   icon = (n) => '<i style="--icon:url(assets/' + n + '.svg)"></i>',
-  logo = '<img class="logo" src="assets/logo.svg" alt="">',
+  logo = '<img class="logo" src="assets/chonxinchao.webp" alt="">',
   btn = (label, action, cls = "") =>
     '<button class="' +
     cls +
@@ -48,11 +48,75 @@ function soon(name) {
       btn("OK", "modal.close()", "green"),
   );
 }
+// Keep the dialogs inside the fullscreen element. On mobile browsers without
+// the API, the same layout still uses all available viewport space.
+const boardView = (() => {
+  const root = document.documentElement;
+  const native = () =>
+    document.fullscreenElement || document.webkitFullscreenElement;
+  const active = () => root.classList.contains("boardOnly");
+  const label = () =>
+    active()
+      ? t("Exit fullscreen", "Thu nhỏ")
+      : t("Fullscreen", "Toàn màn hình");
+  function set(on) {
+    root.classList.toggle("boardOnly", on);
+    const button = $(".boardSize");
+    if (button) {
+      button.title = label();
+      button.setAttribute("aria-label", label());
+      button.setAttribute("aria-pressed", String(on));
+    }
+  }
+  function exit() {
+    if (!root?.classList?.contains("boardOnly")) return;
+    set(false);
+    if (native() === root) {
+      const leave = document.exitFullscreen || document.webkitExitFullscreen;
+      leave?.call(document)?.catch(() => {});
+    }
+  }
+  async function toggle() {
+    if (active()) return exit();
+    set(true);
+    const enter = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (enter && !native()) {
+      try {
+        await enter.call(root);
+      } catch {
+        /* Viewport fallback is already active. */
+      }
+    }
+  }
+  for (const event of ["fullscreenchange", "webkitfullscreenchange"]) {
+    document.addEventListener?.(event, () => {
+      if (!native() && active()) set(false);
+    });
+  }
+  document.addEventListener?.("keydown", (e) => {
+    if (e.key === "Escape" && !native() && !$("dialog[open]")) exit();
+  });
+  function buttons() {
+    const leave = t("Exit game", "Thoát ván");
+    return `<button class="boardSize" title="${label()}" aria-label="${label()}" aria-pressed="${active()}" onclick="boardView.toggle()"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="expand" d="M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15"/><path class="shrink" d="M3 9H9V3 M15 3V9H21 M21 15H15V21 M9 21V15H3"/></svg></button>
+    <button class="boardExit" aria-label="${leave}" title="${leave}" onclick="boardView.leaveGame()">${icon("door-open")}<span>${t("Exit", "Thoát")}</span></button>`;
+  }
+  function leaveGame() {
+    if (online.active) return online.exit();
+    pop(
+      t("Leave match?", "Rời ván chơi?"),
+      btn(t("Stay", "Ở lại"), "modal.close()") +
+        " " +
+        btn(t("Exit", "Thoát"), "home()", "green"),
+    );
+  }
+  return { buttons, exit, toggle, leaveGame };
+})();
 function header(game = false) {
   document.documentElement.lang = vi ? "vi" : "en";
   $("header").innerHTML =
     btn(
-      logo + "BoardSpace<b>FUN!</b>",
+      logo + "Chốn xin chào&nbsp;<b>Play!</b>",
       online.active ? "online.exit()" : "home()",
       "brand",
     ) +
@@ -66,6 +130,7 @@ function header(game = false) {
         btn(
           icon("door-open") + t("Exit game", "Thoát"),
           online.active ? "online.exit()" : "home()",
+          "headerExit",
         )
       : '<label class="search">' +
         icon("search") +
@@ -206,6 +271,7 @@ function options() {
   );
 }
 function home() {
+  boardView.exit();
   online.leave();
   sam.clear();
   voice.leave();
@@ -482,6 +548,7 @@ const maps = () =>
   );
 const money = (n) => currency(n, map);
 function menu() {
+  boardView.exit();
   online.leave();
   sam.clear();
   if (match || screenView === create) voice.leave();

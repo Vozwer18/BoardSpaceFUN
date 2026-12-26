@@ -530,7 +530,10 @@ function createRooms({ graceMs = 90000, settle } = {}) {
           room.game = createMatch(
             settings,
             seats,
-            (msg) => broadcast(room, msg),
+            (msg) =>
+              msg.type === "effect" && msg.player != null
+                ? send(seats[msg.player]?.ws, msg)
+                : broadcast(room, msg),
             interrupted,
           );
           lobby(room);

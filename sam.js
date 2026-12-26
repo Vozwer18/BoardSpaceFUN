@@ -125,6 +125,7 @@ const sam = (() => {
     active = false;
   }
   function menu() {
+    boardView.exit();
     online.leave();
     clear();
     active = true;
@@ -243,8 +244,12 @@ const sam = (() => {
       sfx.play(data.chain ? "purchase" : "card");
     if (data.phase === "done" && state?.phase !== "done") {
       modal.close();
-      if (data.players.some((p) => p.i === r.self))
+      const me = data.players.find((p) => p.i === r.self);
+      if (me && !r.seats[r.self].watching) {
         sfx.play(data.result.winner === r.self ? "win" : "loss");
+        if (me.delta && !r.settings.practice)
+          sfx.play(me.delta > 0 ? "coins" : "debit");
+      }
       social.refresh();
     }
     if (data.serial !== state?.serial) selection = [];
@@ -394,7 +399,7 @@ const sam = (() => {
         (state.chain ? " · ×" + state.transfers.at(-1).multiple : "") +
         "</small>"
       : '<div class="feltMark">♠ ♥ ♦ ♣<br>Sâm lốc</div>';
-    main.innerHTML = `<div class="samTop">${btn(room.code.slice(0, 4) + "-" + room.code.slice(4) + " " + icon("copy"), "online.copyCode()", "inGameCode")}<span>${summary(room.settings)}${room.settings.practice ? "" : ' · <span class="coin">★</span> <span data-wallet>' + coinAmount(social.balance || 0) + "</span>"}</span><div><button aria-label="${t("Players", "Người chơi")}" onclick="sam.roster()">${icon("users-round")}</button>${btn(t("Rules", "Luật chơi"), "sam.rules()")}</div></div>
+    main.innerHTML = `<div class="samTop">${btn(room.code.slice(0, 4) + "-" + room.code.slice(4) + " " + icon("copy"), "online.copyCode()", "inGameCode")}<span>${summary(room.settings)}${room.settings.practice ? "" : ' · <span class="coin">★</span> <span data-wallet>' + coinAmount(social.balance || 0) + "</span>"}</span><div><button aria-label="${t("Players", "Người chơi")}" onclick="sam.roster()">${icon("users-round")}</button>${btn(t("Rules", "Luật chơi"), "sam.rules()")}${boardView.buttons()}</div></div>
  <div class="felt" ${state.result ? "inert" : ""}><div class="opponents">${others.map((p, i) => opponent(p, positions[i])).join("")}</div>
  <div class="samCenter">${center}</div>
  <div class="samSelf">${face(room.seats[self].pic)}${clean(room.seats[self].name)}${state.caller !== null ? " · " + t("Declared by ", "Báo Sâm · ") + name(state.caller) : ""} <span id="samTime"></span></div>

@@ -44,10 +44,7 @@ function financePanel({ form, p }) {
   return (
     '<section class="finance salePanel">' +
     balance +
-    (due === null
-      ? ""
-      : row(t("Payment due", "Cần trả"), money(due)) +
-        row(t("Shortfall", "Còn thiếu"), money(due - p.cash))) +
+    (due === null ? "" : row(t("Payment due", "Cần trả"), money(due))) +
     '<div class="saleList">' +
     lots
       .map(
@@ -91,13 +88,26 @@ function updateFinance() {
       (s, c) => s + assetValue(c),
       0,
     );
-    const remaining = Math.max(0, form.due - p.cash - total);
-    $("#proceeds").textContent =
-      t("Bank pays ", "Ngân hàng trả ") +
+    const remaining = p.cash + total - form.due;
+    const output = $("#proceeds");
+    output.dataset.short = String(form.due !== null && remaining < 0);
+    output.innerHTML =
+      "<span>" +
+      t("Bank pays", "Ngân hàng trả") +
+      "</span><strong>" +
       money(total) +
-      (remaining
-        ? t(" · Still short ", " · Còn thiếu ") + money(remaining)
-        : "");
+      "</strong>" +
+      (form.due === null
+        ? ""
+        : "<span>" +
+          (remaining < 0
+            ? t("Still short", "Còn thiếu")
+            : remaining > 0
+              ? t("Surplus", "Còn thừa")
+              : t("Exact payment", "Vừa đủ")) +
+          "</span><strong>" +
+          money(Math.abs(remaining)) +
+          "</strong>");
     document
       .querySelectorAll(".action .choices button")
       .forEach(
@@ -1136,6 +1146,7 @@ Object.assign(Match.prototype, {
             )
             .join("")) +
       "</div>" +
+      (this.bulletin ? resultNotice(this.bulletin) : "") +
       (this.drawing
         ? '<div class="fortuneOverlay" role="status">' +
           fortuneDraw(this) +
@@ -1206,6 +1217,7 @@ Object.assign(Match.prototype, {
       '<div class="row">' +
       btn(t("Rules", "Luật chơi"), "help()") +
       btn(vi ? "EN" : "VI", "language(!vi)") +
+      boardView.buttons() +
       "</div></div>";
     if (q?.form) updateFinance();
     if (!this.rolling && !this.drawing && !this.card && (!q || isRoll))
@@ -1219,7 +1231,7 @@ Object.assign(Match.prototype, {
     this.done = true;
     this.reason = reason;
     clearInterval(this.clock);
-    sfx.stop("monopoly");
+    sfx.stop("monopoly", "coins", "debit");
     this.cancel?.();
     window.models?.clear();
     modal.close();
@@ -1235,6 +1247,7 @@ Object.assign(Match.prototype, {
     this.results();
   },
   results() {
+    boardView.exit();
     main.className = "world";
     main.innerHTML =
       '<div class="panel"><h1>🏆 ' +
@@ -1275,6 +1288,13 @@ Object.assign(Match.prototype, {
       "</div>";
   },
 });
+function resultNotice({ kind, title, lines }) {
+  return `<div class="fortuneOverlay" role="status" aria-live="polite"><section class="fortuneCard outcome ${kind}">
+   ${kind === "auction" ? '<svg class="gavel" viewBox="0 0 48 48" aria-hidden="true"><path d="M7 41h21M9 36h17M17 19l20 17" stroke="#834315" stroke-width="6" stroke-linecap="round"/><g transform="rotate(40 18 17)" fill="#a35a20" stroke="#66350f" stroke-width="1.5"><rect x="9" y="5" width="18" height="24" rx="4"/><rect x="5" y="3" width="26" height="6" rx="2" fill="#f6b43f"/><rect x="5" y="25" width="26" height="6" rx="2" fill="#f6b43f"/></g></svg>' : chanceIcon}
+   <h3>${title()}</h3>
+   ${lines.map((f) => "<p>" + f() + "</p>").join("")}
+   </section></div>`;
+}
 function fortuneDraw(g) {
   const cup =
     '<div class="fortuneCup">' +

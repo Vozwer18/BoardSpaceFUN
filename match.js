@@ -407,6 +407,21 @@ class Match {
   worth(p) {
     return p.cash + this.fixedAssets(p) - (p.debt?.amount || 0);
   }
+  changeCash(p, delta) {
+    p.cash += delta;
+    if (delta && !p.bot) sfx.play(delta > 0 ? "coins" : "debit", p.i);
+  }
+  async announce(kind, title, lines) {
+    this.bulletin = { kind, title, lines };
+    this.paint();
+    // Keep the result visible to every seat before opening the next decision.
+    try {
+      await this.wait(2400 + Math.min(3, lines.length - 1) * 450, false);
+    } finally {
+      this.bulletin = null;
+    }
+    this.paint();
+  }
   log(f) {
     const entry = () => f();
     entry.round = this.round;
@@ -687,7 +702,7 @@ class Match {
     );
   }
   reward(p, amount = bonus) {
-    p.cash += amount;
+    this.changeCash(p, amount);
     this.log(() => p.name() + " · " + specials.start() + " +" + money(amount));
   }
   lapReward(p) {
@@ -770,7 +785,7 @@ class Match {
       this.log(() => p.name() + " → " + jailName());
     }
   }
-  blocked(c, area = new Set()) {
+  blocked(c, area = new Set(), report = (f) => this.log(f)) {
     const owner = c.owner;
     if (!owner) return false;
     if (area.has(owner)) return true;
@@ -779,7 +794,7 @@ class Match {
       owner.shield--;
       area.add(owner);
     } else return false;
-    this.log(
+    report(
       () =>
         owner.name() +
         " · " +
@@ -818,7 +833,7 @@ class Match {
       c.nextCurseLap = p.laps + 2;
   }
   acquire(p, c, cost) {
-    p.cash -= cost;
+    this.changeCash(p, -cost);
     this.transfer(c, p);
     c.level = 0;
     c.off = 0;
@@ -926,7 +941,7 @@ class Match {
       if (buying) {
         this.acquire(p, c, cost);
         if (base < c.price) p.earth--;
-      } else p.cash -= cost;
+      } else this.changeCash(p, -cost);
       c.level = level;
       sfx.play("purchase");
       if (c.type === "city")
@@ -1088,7 +1103,7 @@ class Match {
     );
     if (!c) return;
     if (!(await this.raiseFunds(p, cost, specials.travel, true))) return;
-    p.cash -= cost;
+    this.changeCash(p, -cost);
     if (cost)
       this.log(
         () =>
@@ -1134,7 +1149,7 @@ class Match {
       case "jail":
         return this.jail(p);
       case "gift":
-        p.cash += 300;
+        this.changeCash(p, 300);
         this.log(() => specials.gift() + " +" + money(300));
         break;
     }
@@ -1154,13 +1169,13 @@ class Match {
     return false;
   }
   // The amount due is fixed before a sale, even when it depends on assets.
-  async pay(p, amount, reason, recipient = null) {
+  async pay(p, amount, reason, recipient = null, report = (f) => this.log(f)) {
     const due = Math.ceil(amount);
     await this.raiseFunds(p, due, reason);
     const paid = Math.min(due, Math.max(0, p.cash));
-    p.cash -= paid;
-    if (recipient) recipient.cash += paid;
-    this.log(
+    this.changeCash(p, -paid);
+    if (recipient) this.changeCash(recipient, paid);
+    report(
       () =>
         reason() +
         " · " +
@@ -1231,7 +1246,7 @@ class Match {
       }));
       sfx.play("purchase");
       for (const lot of batch) this.clear(lot);
-      p.cash += proceeds;
+      this.changeCash(p, proceeds);
       this.log(
         () =>
           p.name() +
@@ -1312,8 +1327,8 @@ class Match {
       await this.wait(210);
     }
     if (high) {
-      if (seller) seller.cash += bid;
-      high.cash -= bid;
+      if (seller) this.changeCash(seller, bid);
+      this.changeCash(high, -bid);
       this.transfer(c, high);
       sfx.play("purchase");
       this.log(
@@ -1327,6 +1342,18 @@ class Match {
           (seller ? " → " + seller.name() + " +" + money(bid) : ""),
       );
     } else this.log(() => c.name() + t(" · No bids", " · Không ai trả giá"));
+    await this.announce(
+      "auction",
+      () => t("Auction · ", "Đấu giá · ") + c.name(),
+      [
+        high
+          ? () =>
+              high.name() +
+              t(" won for ", " trúng đấu giá với giá ") +
+              money(bid)
+          : L("No bids", "Không ai trả giá"),
+      ],
+    );
     return high;
   }
   allies(p) {
@@ -1344,8 +1371,8 @@ class Match {
     )
       return false;
     p.helped = true;
-    p.cash -= amount;
-    q.cash += amount;
+    this.changeCash(p, -amount);
+    this.changeCash(q, amount);
     sfx.play("purchase");
     this.log(
       () =>
@@ -1382,6 +1409,7 @@ class Match {
       await this.wait(650);
       return;
     }
+    if (!p.bot) sfx.play("ting", p.i);
     if (p.pendingTrip && (await this.depart(p))) return;
     let releaseSteps = 0;
     while (p.detained) {
@@ -1396,7 +1424,7 @@ class Match {
       );
       if (action === "pay") {
         if (!(await this.raiseFunds(p, 200, jailName, true))) continue;
-        p.cash -= 200;
+        this.changeCash(p, -200);
         this.log(() => p.name() + " · " + jailName() + " −" + money(200));
       } else {
         releaseSteps = await this.toss();
@@ -1488,7 +1516,7 @@ class Match {
             : 0;
           this.loanAmount = null;
           if (amount) {
-            p.cash += amount;
+            this.changeCash(p, amount);
             p.loans++;
             p.debt = {
               amount: repayment(p, amount),
@@ -1582,6 +1610,7 @@ class Match {
         p.pos === this.jailIndex
       )
         return;
+      if (!p.bot) sfx.play("ting", p.i);
     }
   }
   async run() {
@@ -1602,7 +1631,7 @@ class Match {
         const poor = this.alive.sort(
           (a, b) => this.worth(a) - this.worth(b),
         )[0];
-        poor.cash += 10;
+        this.changeCash(poor, 10);
         this.log(() => poor.name() + " +" + money(10));
       }
       if (count >= 5 && this.round % 3 === 0) {

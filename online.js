@@ -294,6 +294,7 @@ const online = (() => {
   }
   function lobby() {
     if (!room) return;
+    boardView.exit();
     if (match) {
       stopMatch();
       modal.close();
@@ -512,6 +513,13 @@ const online = (() => {
     g.logs = data.logs.map(([round, pair]) =>
       Object.assign(local(pair), { round }),
     );
+    g.bulletin = data.bulletin
+      ? {
+          kind: data.bulletin.kind,
+          title: local(data.bulletin.title),
+          lines: data.bulletin.lines.map(local),
+        }
+      : null;
     g.card = data.card ? local(data.card) : null;
     g.notice = data.notice
       ? {

@@ -935,6 +935,10 @@ async function suite() {
     g.acquire(seller, plot, 0);
     plot.level = 2;
     seller.cash = 3;
+    const notices = [];
+    g.paint = () => {
+      if (g.bulletin) notices.push(g.bulletin);
+    };
     let sales = 0;
     g.ask = async (player, title, options, bot, form) => {
       if (form.type === "sale") {
@@ -957,8 +961,14 @@ async function suite() {
     assert.equal(plot.level, 2);
     assert.equal(next.cash, cash - 407);
     assert.equal(seller.cash, 260);
+    assert.equal(notices[0].kind, "auction");
+    assert(notices[0].title().includes(plot.name()));
+    assert(notices[0].lines[0]().includes(next.name()));
+    assert(notices[0].lines[0]().includes(money(407)));
     g.ask = async () => 0;
     await g.auction(plot);
+    assert.equal(notices[1].lines[0](), t("No bids", "Không ai trả giá"));
+    assert.equal(g.bulletin, null);
     assert.equal(plot.owner, next);
     assert.equal(next.cash, cash - 407);
   }
@@ -1134,13 +1144,27 @@ async function suite() {
       g.acquire(p, b, 0);
       g.ask = async (player, title, opts) =>
         opts.find(([, lot]) => lot === b)[1];
+      const notices = [];
+      g.paint = () => {
+        if (g.bulletin) notices.push(g.bulletin);
+      };
       await applyCard(g, p, "shield");
       assert(b.guarded && !a.guarded);
-      attack(g, b, "quake");
+      await applyCard(g, q, "quake");
       assert.equal(b.owner, p);
       assert(!b.guarded);
-      attack(g, b, "quake");
+      await applyCard(g, q, "quake");
       assert.equal(b.owner, null);
+      assert.equal(notices.length, 3);
+      for (const [i, notice] of notices.entries()) {
+        assert.equal(notice.kind, "chance");
+        assert(notice.lines[0]().includes(b.name()));
+        assert(
+          notice.lines[0]().includes(
+            i === 2 ? cardNames.quake() : cardNames.shield(),
+          ),
+        );
+      }
       const stock = { lottery: 2, speed: 1 };
       g.stock = stock;
       assert.deepEqual(Array.from({ length: 3 }, () => takeCard(g, q)).sort(), [

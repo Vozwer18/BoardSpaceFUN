@@ -132,6 +132,10 @@ INSERT IGNORE INTO gift_codes(code,amount,per_account,total_limit,expires_utc)
  SELECT 'TESTCODEBYQUYNHDAYNAY8888',1000000,NULL,NULL,NULL WHERE @new_batch=1
  UNION ALL SELECT '1MFREEGIFT',1000000,2,20,'2026-12-28 17:00:00' WHERE @new_batch=1
  UNION ALL SELECT '2MFREEGIFT',2000000,2,20,'2026-12-28 17:00:00' WHERE @new_batch=1;
+INSERT IGNORE INTO gift_batches VALUES ('chonxinchao-v1');
+SET @new_batch = ROW_COUNT();
+INSERT IGNORE INTO gift_codes(code,amount,per_account,total_limit,expires_utc)
+ SELECT 'CHONXINCHAO',5000000,1,50,NULL WHERE @new_batch=1;
 COMMIT;
 
 CREATE TABLE IF NOT EXISTS gift_claims (

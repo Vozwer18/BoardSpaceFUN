@@ -1,3 +1,4 @@
+const { changeCoins, settlePlayers } = require("./wallet.cjs");
 const { createHash } = require("node:crypto");
 function community(pool, transaction) {
   const invites = new Map();
@@ -19,14 +20,7 @@ function community(pool, transaction) {
         [summary.id, JSON.stringify(summary)],
       );
       if (!receipt.affectedRows) return;
-      for (const p of summary.players) {
-        if (!p.id || !p.delta) continue;
-        const [row] = await db.execute(
-          "UPDATE wallets SET balance=CAST(balance AS SIGNED)+? WHERE player_id=? AND balance>=?",
-          [p.delta, p.id, Math.max(0, -p.delta)],
-        );
-        if (!row.affectedRows) throw new Error("Wallet unavailable");
-      }
+      await settlePlayers(db, summary.players);
     });
   }
   async function service(req, route, data, reply, invitable) {
@@ -61,6 +55,17 @@ function community(pool, transaction) {
       if (!/^[A-Z0-9_-]{1,32}$/.test(code))
         return reply(400, { error: "gift" });
       const result = await transaction(pool, async (db) => {
+        // Older Docker services start without running the schema scripts.
+        // Share the migration marker so admin deletions stay effective.
+        if (code === "CHONXINCHAO") {
+          const [batch] = await db.execute(
+            "INSERT IGNORE INTO gift_batches VALUES ('chonxinchao-v1')",
+          );
+          if (batch.affectedRows)
+            await db.execute(
+              "INSERT IGNORE INTO gift_codes(code,amount,per_account,total_limit) VALUES ('CHONXINCHAO',5000000,1,50)",
+            );
+        }
         // Serialize the two caps and the wallet credit under the same code lock.
         const [[gift]] = await db.execute(
           "SELECT amount,per_account,redeemed,total_limit,expires_utc<=UTC_TIMESTAMP() expired FROM gift_codes WHERE code=? AND active=1 FOR UPDATE",
@@ -88,10 +93,7 @@ function community(pool, transaction) {
           "UPDATE gift_codes SET redeemed=redeemed+1 WHERE code=?",
           [code],
         );
-        await db.execute(
-          "UPDATE wallets SET balance=balance+? WHERE player_id=?",
-          [gift.amount, id],
-        );
+        await changeCoins(db, id, Number(gift.amount));
         return { amount: gift.amount };
       });
       return reply(result.error ? 400 : 200, result);

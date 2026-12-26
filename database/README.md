@@ -1,4 +1,4 @@
-# BoardSpaceFUN · MySQL 8.4 và Render
+# Chốn xin chào Play! · MySQL 8.4 và Render
 
 Dùng một máy chủ MySQL với ba database riêng. Chạy lần lượt ba file bằng tài khoản có quyền tạo database, tạo bảng và tham chiếu khóa ngoại giữa các database. Có thể mở từng file trong MySQL Workbench hoặc chạy từ thư mục gốc của repo.
 
@@ -61,3 +61,10 @@ DELETE FROM boardspace.gift_codes WHERE code='TESTCODEBYQUYNHDAYNAY8888';
 Mỗi mã `1MFREEGIFT` và `2MFREEGIFT` tặng lần lượt 1.000.000 và 2.000.000 xu, tối đa hai lần mỗi tài khoản và 20 lượt toàn hệ thống cho từng mã. Hạn cuối là 23:59:59 ngày 28/12/2026 giờ Việt Nam. Cột expires_utc lưu mốc bắt đầu hết hạn theo UTC. Bảng gift_claims giữ lịch sử nhận quà.
 
 Đặt `TEST_MYSQL_URL` trỏ vào MySQL thử nghiệm đã nạp schema để `npm test` chạy cả các kiểm thử tạo tài khoản, kết bạn, hạn mức quà và quyết toán. Kiểm thử tạo dữ liệu mẫu, nên dùng cơ sở dữ liệu riêng.
+
+
+## Ví xu dùng chung
+
+Mọi game bài dùng chung số dư trong `boardspace.wallets`. Mỗi game ghi biên nhận duy nhất cho ván và gọi `settlePlayers(db, players)` trong cùng giao dịch với biên nhận. Mỗi phần tử của `players` gồm `id` tài khoản và `delta` xu nguyên do máy chủ tính. Khi gặp biên nhận cũ, bỏ qua toàn bộ lượt quyết toán. Tiền trong ván Cờ tỷ phú vẫn tính riêng.
+
+Mã `chonxinchao` tặng 5.000.000 xu, tối đa một lần cho mỗi tài khoản và 50 lần toàn hệ thống, không có hạn dùng. Máy chủ dùng chung dấu mốc `chonxinchao-v1` với tập lệnh SQL để bổ sung mã lúc nhập trên hệ thống đã có bảng gift_batches. Chạy lại SQL không đặt lại lượt nhận và không khôi phục mã quản trị viên đã xóa.

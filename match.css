@@ -1712,3 +1712,79 @@ dialog input[type="checkbox"] {
 .stage.shape6 .cell.event div {
   font-size: 0.84em;
 }
+.finance #proceeds {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.3em;
+  padding: 0.5em 0.6em;
+  border-radius: 0.5em;
+  background: #e7f4d9;
+  font-variant-numeric: tabular-nums;
+}
+#proceeds strong {
+  text-align: right;
+}
+#proceeds[data-short="true"] :nth-last-child(-n + 2) {
+  color: #ad321c;
+}
+.console .row {
+  width: max-content;
+  align-items: stretch;
+  flex-wrap: nowrap;
+}
+.console .row .boardExit {
+  color: #a92f1c;
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  .console .row {
+    font-size: 12px;
+    gap: 0.35em;
+    bottom: calc(2% + 5.4em);
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .console .row {
+    gap: 0.24em;
+    bottom: calc(3% + 5.5em);
+  }
+  .console .row button {
+    padding: 0.32em;
+    min-height: 28px;
+  }
+}
+.outcome.fortuneCard {
+  width: min(23em, 88vw);
+  min-height: 0;
+  max-height: 85dvh;
+  gap: 0.35em;
+  padding: 1em 1.15em;
+  background: linear-gradient(145deg, #fffdf2 15%, #fff0ce);
+}
+.outcome .tileIcon,
+.outcome .gavel {
+  width: 3.25em;
+  height: 3.25em;
+}
+.outcome h3,
+.outcome p {
+  margin: 0;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+}
+.outcome p {
+  width: 100%;
+  padding-top: 0.4em;
+  border-top: 1px solid #c6ab6d;
+  color: #49311c;
+  font-size: 0.91em;
+}
+@media (max-height: 520px) {
+  .outcome.fortuneCard {
+    font-size: clamp(11px, 3.3dvh, 15px);
+  }
+  .outcome .tileIcon,
+  .outcome .gavel {
+    width: 2em;
+    height: 2em;
+  }
+}

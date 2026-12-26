@@ -110,6 +110,7 @@ test("serves game assets and worklet without exposing server or Git files", asyn
   for (const file of [
     "/",
     "/voice-capture.js",
+    "/assets/chonxinchao.webp",
     "/assets/three.module.min.js",
     "/assets/sfx/card-slide-1.wav",
   ]) {

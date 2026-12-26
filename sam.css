@@ -890,3 +890,72 @@ button.seatProfile {
     margin-left: calc(-0.55 * var(--cw));
   }
 }
+.samTop > div {
+  display: flex;
+  align-items: stretch;
+  gap: 0.35em;
+}
+.samTop > div button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+}
+.samTop > div i {
+  margin: 0;
+}
+.samTop .boardExit {
+  color: #ffe4ca;
+  border-color: #f7ae8c;
+}
+@media (max-width: 680px) {
+  .samTop {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.25em;
+  }
+  .samTop > div {
+    justify-self: end;
+  }
+  .samTop > span {
+    grid-row: 2;
+    grid-column: 1/-1;
+    font-size: 0.91em;
+  }
+  .samTop > div button {
+    min-width: 32px;
+    font-size: 12px;
+    padding: 0.28em 0.48em;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  html.boardOnly .samPlaying {
+    font-size: clamp(11px, 2.6vh, 14px);
+    gap: 3px;
+    --cw: min(9vw, 11vh);
+    padding-block: 3px;
+  }
+  html.boardOnly .samTop {
+    display: flex;
+  }
+  html.boardOnly .samTop button {
+    min-height: 26px;
+    padding: 0.26em 0.45em;
+  }
+  html.boardOnly .felt {
+    gap: 0.2em;
+    padding-block: 0.4em;
+  }
+  html.boardOnly .samOpponent .avatar {
+    width: 2em;
+  }
+  html.boardOnly .samBacks {
+    --back: 4vh;
+  }
+  html.boardOnly .samSelf {
+    margin: 0;
+  }
+  html.boardOnly .samActions {
+    margin-top: 0;
+  }
+}

@@ -807,3 +807,66 @@ aside:first-child {
   min-width: 0;
   width: 100%;
 }
+.brand {
+  white-space: nowrap;
+}
+.logo {
+  border-radius: 22%;
+  aspect-ratio: 1;
+}
+body:has(main.playing, main.samPlaying) header .headerExit,
+html.boardOnly header {
+  display: none;
+}
+html.boardOnly,
+html.boardOnly body {
+  margin: 0;
+  overflow: hidden;
+}
+html.boardOnly main.playing,
+html.boardOnly main.samPlaying {
+  --height: 100dvh;
+  min-height: 0;
+  height: 100dvh;
+  width: 100%;
+  padding-inline: max(env(safe-area-inset-left), env(safe-area-inset-right));
+}
+.boardSize,
+.boardExit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.4em;
+  min-height: 2.35em;
+  gap: 0.28em;
+  padding: 0.4em 0.55em;
+}
+.boardSize svg {
+  width: 1.3em;
+  height: 1.3em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.boardSize .shrink,
+.boardOnly .boardSize .expand {
+  display: none;
+}
+.boardOnly .boardSize .shrink {
+  display: inline;
+}
+button.boardExit i {
+  margin: 0;
+}
+@media (max-width: 950px) {
+  .boardExit span {
+    display: none;
+  }
+  .boardSize,
+  .boardExit {
+    min-width: 32px;
+    min-height: 32px;
+  }
+}
