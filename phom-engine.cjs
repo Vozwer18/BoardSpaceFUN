@@ -13,14 +13,15 @@ const {
   sendCardsToPrevPhoms,
 } = require("./phom-rules.cjs");
 
-function deal(dealer, rng = randomInt) {
+function deal(dealer, rng = randomInt, count = 4) {
   const noc = Array.from({ length: 52 }, (_, id) => card(id));
   for (let i = 51; i > 0; i--) {
     const j = rng(i + 1);
     [noc[i], noc[j]] = [noc[j], noc[i]];
   }
-  const hands = Array.from({ length: 4 }, () => []);
-  for (let i = 0; i < 37; i++) hands[(dealer + i) % 4].push(noc.pop());
+  const hands = Array.from({ length: count }, () => []);
+  for (let i = 0; i < 9 * count + 1; i++)
+    hands[(dealer + i) % count].push(noc.pop());
   return { hands, noc };
 }
 const ids = (cards) => cards.map((c) => c.id);
@@ -50,7 +51,7 @@ function payouts(players, winner, reason, chotVictim, enableDenChot) {
       denReason = "chot";
     }
     const price = reason === "tron" ? 10 : 5;
-    if (denSeat != null) pay(denSeat, 3 * price, "den");
+    if (denSeat != null) pay(denSeat, (players.length - 1) * price, "den");
     else for (const p of players) if (p !== winner) pay(p.i, price, reason);
   }
   return {
@@ -66,33 +67,38 @@ function createPhom(
   draw = deal,
   { first, onDone, room } = {},
 ) {
-  if (seats.length !== 4 || seats.some((p) => !p))
-    throw Error("Four seats required");
-  const id = randomUUID(),
-    dealer =
-      Number.isInteger(first) && first >= 0 && first < 4 ? first : randomInt(4);
-  const { hands, noc } = draw(dealer);
-  const members = seats.slice(),
-    balances = new Map(
-      members.map((p, i) => [
-        i,
-        settings.practice || p.bot ? Infinity : p.balance,
-      ]),
-    );
-  const players = members.map(({ name, pic }, i) => ({
+  const members = seats.slice();
+  const order = members.flatMap((p, i) => (p ? [i] : []));
+  const count = order.length;
+  if (count < 2 || seats.length > 4) throw Error("Expected 2–4 players");
+  const dealerIndex = order.includes(first)
+    ? order.indexOf(first)
+    : randomInt(count);
+  const dealer = order[dealerIndex],
+    id = randomUUID();
+  const { hands, noc } = draw(dealerIndex, randomInt, count);
+  const balances = new Map(
+    order.map((i) => [
+      i,
+      settings.practice || members[i].bot ? Infinity : members[i].balance,
+    ]),
+  );
+  const players = order.map((i, index) => ({
     i,
-    name,
-    pic,
-    hand: hands[i],
+    name: members[i].name,
+    pic: members[i].pic,
+    hand: hands[index],
     eatenCards: [],
     discardedCards: [],
     phoms: [],
     sent: [],
     isMom: null,
-    turnOrder: (i + 4 - dealer) % 4,
+    turnOrder: (index + count - dealerIndex) % count,
     place: null,
     delta: 0,
   }));
+  const bySeat = (i) => players.find((p) => p.i === i);
+  let meldOrder = 0;
   const transfers = [];
   let phase = "DEALING",
     turn = dealer,
@@ -106,6 +112,7 @@ function createPhom(
     legal = [],
     hint = null,
     preview = null,
+    meldChoices = [],
     event = { action: "DEALING", seat: dealer };
   function snapshot(i) {
     const reveal = !!result;
@@ -129,8 +136,9 @@ function createPhom(
             legal,
             hint,
             preview,
+            meldChoices: phase === "SHOWDOWN_MELD" ? meldChoices : undefined,
             drawn:
-              event.action === "DRAW" ? players[i].hand.at(-1)?.id : undefined,
+              event.action === "DRAW" ? bySeat(i).hand.at(-1)?.id : undefined,
           }
         : {}),
       players: players.map((p) => ({
@@ -142,9 +150,9 @@ function createPhom(
         hand:
           i === p.i || reveal ? ids(p.hand).sort((a, b) => a - b) : undefined,
         phoms: p.phoms.map(ids),
-        eatenCards: p.eatenCards,
-        discardedCards: p.discardedCards,
-        sent: p.sent,
+        eatenCards: p.eatenCards.slice(),
+        discardedCards: p.discardedCards.slice(),
+        sent: p.sent.slice(),
         isMom: p.isMom,
         place: p.place,
         points: !reveal || p.isMom === null ? null : points(p.hand),
@@ -226,21 +234,22 @@ function createPhom(
   }
   function discard(p, c) {
     p.hand = p.hand.filter((x) => x.id !== c.id);
-    last = { ...c, sourcePlayerId: p.i, chot: p.discardedCards.length === 3 };
+    last = { ...c, sourcePlayerId: p.i, chot: noc.length < count };
     p.discardedCards.push(last);
     event = { action: "DISCARD", seat: p.i, card: c.id };
     if (!p.hand.length) return finish(p, "gui");
-    if (players.every((q) => q.discardedCards.length === 4))
-      return finish(rankPlayers(players)[0], "points");
-    turn = (turn + 1) % 4;
-    const eat = canEat(players[turn], last);
+    if (!noc.length) return finish(rankPlayers(players)[0], "points");
+    turn = order[(order.indexOf(turn) + 1) % count];
+    const eat = canEat(bySeat(turn), last);
     schedule("TURN_ACTION", eat ? ["DRAW", "EAT"] : ["DRAW"], {
       action: eat ? "EAT" : "DRAW",
     });
   }
   function afterPickup(p) {
-    const plans = combinations(p.hand, p.eatenCards);
-    const win = checkU(p.hand, p.eatenCards, plans);
+    // A taken final discard can give an already laid player another turn.
+    const required = p.eatenCards.filter((c) => p.hand.includes(c));
+    const plans = combinations(p.hand, required);
+    const win = checkU(p.hand, required, plans);
     if (win) {
       p.phoms = win.phoms;
       p.isMom = false;
@@ -249,11 +258,12 @@ function createPhom(
         p.discardedCards.push({
           ...win.remainingCards[0],
           sourcePlayerId: p.i,
-          chot: p.discardedCards.length === 3,
+          chot: noc.length < count,
         });
       return finish(p, win.reason);
     }
-    if (p.discardedCards.length === 3) {
+    if (noc.length < count) {
+      if (p.isMom !== null && !plans[0].phoms.length) return afterMeld(p);
       // Do not break a meld just to send its cards. Compare the legal layouts
       // by deadwood after sending and the last discard.
       const targets = players.filter((q) => q.isMom !== null);
@@ -268,6 +278,20 @@ function createPhom(
         )
           best = { plan, score: sent.score };
       }
+      // A manual lay may use a subset, provided all other taken cards
+      // can still be covered without reusing a card in this subset.
+      meldChoices = combinations(p.hand)
+        .filter((option) => {
+          if (!option.phoms.length) return false;
+          const stillRequired = required.filter((c) =>
+            option.remainingCards.includes(c),
+          );
+          return (
+            !stillRequired.length ||
+            !!findBestPhoms(option.remainingCards, stillRequired)
+          );
+        })
+        .map((option) => option.phoms.map(ids));
       return schedule(
         "SHOWDOWN_MELD",
         ["MELD"],
@@ -287,10 +311,7 @@ function createPhom(
     });
   }
   function afterMeld(p) {
-    const { moves, discard: best } = sendCardsToPrevPhoms(
-      p.hand,
-      players.filter((q) => q !== p),
-    );
+    const { moves, discard: best } = sendCardsToPrevPhoms(p.hand, players);
     const allowed = ids(p.hand);
     if (moves.length) allowed.push("SEND");
     schedule(
@@ -309,7 +330,7 @@ function createPhom(
       msg.serial !== serial
     )
       return false;
-    const p = players[i],
+    const p = bySeat(i),
       { action } = msg;
     if (action === "DISCARD") {
       if (
@@ -327,13 +348,20 @@ function createPhom(
     else if (action === "DRAW" || action === "EAT") {
       const eat = action === "EAT";
       if (eat) {
+        // Eating consumes no stock. Move each open stack one seat forward:
+        // the eater inherits the gap left by the card they just picked up.
+        bySeat(last.sourcePlayerId).discardedCards.pop();
+        const stacks = players.map((q) => q.discardedCards);
+        players.forEach(
+          (q, k) => (q.discardedCards = stacks[(k + count - 1) % count]),
+        );
         p.eatenCards.push(last);
         p.hand.push(last);
         if (last.chot) chotVictim = last.sourcePlayerId;
         transfers.push({
           from: last.sourcePlayerId,
           to: i,
-          multiple: last.chot ? 4 : p.eatenCards.length,
+          multiple: last.chot ? 4 : Math.min(3, p.eatenCards.length),
           why: last.chot ? "chot" : "eat",
         });
       } else p.hand.push(noc.pop());
@@ -341,16 +369,38 @@ function createPhom(
       last = null;
       afterPickup(p);
     } else if (action === "MELD") {
-      p.phoms = preview.map((group) =>
-        group.map((id) => p.hand.find((c) => c.id === id)),
+      let chosen = preview;
+      if (msg.cards !== undefined) {
+        if (
+          !Array.isArray(msg.cards) ||
+          msg.cards.length < 3 ||
+          msg.cards.length > p.hand.length
+        )
+          return false;
+        chosen = meldChoices.find((groups) => {
+          const cards = groups.flat();
+          return (
+            cards.length === msg.cards.length &&
+            cards.every((c) => msg.cards.includes(c))
+          );
+        });
+        if (!chosen) return false;
+      }
+      if (p.isMom === null) p.turnOrder = meldOrder++;
+      p.phoms.push(
+        ...chosen.map((group) =>
+          group.map((id) => p.hand.find((c) => c.id === id)),
+        ),
       );
       p.isMom = !p.phoms.length;
       p.hand = p.hand.filter((c) => !p.phoms.flat().includes(c));
       event = { action, seat: i };
-      afterMeld(p);
+      if (!p.hand.length) finish(p, "gui");
+      else if (msg.cards !== undefined) afterPickup(p);
+      else afterMeld(p);
     } else if (action === "SEND") {
       for (const m of preview) {
-        const target = players[m.seat];
+        const target = bySeat(m.seat);
         const c = p.hand.find((c) => c.id === m.id);
         target.phoms[m.k] = ordered([...target.phoms[m.k], c]);
         p.hand = p.hand.filter((a) => a !== c);
@@ -375,7 +425,7 @@ function createPhom(
           .sort((a, b) => a.turnOrder - b.turnOrder)
           .find((p) => isUKhan(p.hand));
       if (khan) return finish(khan, "khan");
-      afterPickup(players[dealer]);
+      afterPickup(bySeat(dealer));
     },
     stop() {
       stopped = true;

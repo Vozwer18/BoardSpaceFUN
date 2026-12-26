@@ -54,7 +54,37 @@ test(
         .status,
       401,
     );
+    const db = await require("mysql2/promise").createConnection(
+      process.env.TEST_MYSQL_URL,
+    );
+    t.after(() => db.end());
+    const balance = async () =>
+      Number(
+        (
+          await db.execute("SELECT balance FROM wallets WHERE player_id=?", [
+            profile.id,
+          ])
+        )[0][0].balance,
+      );
+    assert.equal(await balance(), 5000);
+    const logins = await Promise.all([
+      post("login", credentials),
+      post("login", credentials),
+    ]);
+    assert.deepEqual(
+      logins.map((r) => Number(r.headers.get("X-Daily-Reward"))).sort(),
+      [0, 5000],
+    );
+    assert(logins.every((r) => r.status === 200));
+    assert.equal(await balance(), 10000);
+    await db.execute(
+      "UPDATE daily_login_rewards SET reward_day=reward_day-INTERVAL 1 DAY WHERE player_id=?",
+      [profile.id],
+    );
+    await session(cookieOf(logins[0]));
+    assert.equal(await balance(), 10000);
     const login = await post("login", credentials);
+    assert.equal(await balance(), 15000);
     assert.equal(login.status, 200);
     assert.deepEqual(await session(cookieOf(login)), {
       ...profile,

@@ -1,19 +1,20 @@
 # Chốn xin chào Play! · MySQL 8.4 và Render
 
-Dùng một máy chủ MySQL với bốn database riêng. Chạy lần lượt bốn file bằng tài khoản có quyền tạo database, tạo bảng và tham chiếu khóa ngoại giữa các database. Có thể mở từng file trong MySQL Workbench hoặc chạy từ thư mục gốc của repo.
+Dùng một máy chủ MySQL với bốn database riêng. Chạy lần lượt năm file bằng tài khoản có quyền tạo database, tạo bảng và tham chiếu khóa ngoại giữa các database. Có thể mở từng file trong MySQL Workbench hoặc chạy từ thư mục gốc của repo.
 
 ```sh
 mysql -h HOST -u ADMIN -p < database/001_platform.sql
 mysql -h HOST -u ADMIN -p < database/002_city_fortune.sql
 mysql -h HOST -u ADMIN -p < database/003_sam_loc.sql
 mysql -h HOST -u ADMIN -p < database/004_phom.sql
+mysql -h HOST -u ADMIN -p < database/005_daily_login.sql
 ```
 
 | Database | Dữ liệu |
 |---|---|
 | boardspace | Tài khoản, phiên, ví xu, giftcode, bạn bè, danh mục game, phòng, ván và ghế |
 | city_fortune | 12 bàn, 500 ô, nhóm độc quyền, giá, lối rẽ, kết quả tài sản |
-| phom | Phòng, biên nhận, bài và điểm của bốn ghế, các khoản chuyển xu của Phỏm |
+| phom | Phòng, biên nhận, bài và điểm của các ghế tham gia, các khoản chuyển xu của Phỏm |
 | sam_loc | Biên nhận quyết toán từng ván trong settlements, kèm mức cược, người thắng và các khoản chuyển xu |
 
 Các script tạo bảng còn thiếu và giữ dữ liệu đã có. Nếu trước đây đã chạy bản 001 trong một database tên khác, hãy chuyển các bảng cũ vào boardspace trước khi dùng. Khi cập nhật luật, thêm phiên bản mới và giữ phiên bản cũ cho lịch sử trận. Bảng tiles dùng số ô từ 0 theo engine. Số cạnh, đường ngang và nhóm màu bắt đầu từ 1. Cột resorts_to_win để NULL trên Magic.
@@ -22,7 +23,7 @@ Các script tạo bảng còn thiếu và giữ dữ liệu đã có. Nếu trư
 
 1. Tạo dịch vụ MySQL 8 trên Aiven. Lấy **Service URI** và chứng chỉ CA của dự án ở trang kết nối. Giữ nguyên host, cổng và mật khẩu đã mã hóa trong URI. Ứng dụng tự chọn database `boardspace` nếu URI dùng `/defaultdb`. Khi dùng bộ lọc IP của Aiven, cho phép các địa chỉ outbound của dịch vụ Render.
 2. Trên Render chọn **New → Blueprint** và kết nối repo với nhánh `main`. [render.yaml](../render.yaml) khai báo một Web Service cho bản thử. Nhập hai giá trị bí mật trong Render, gồm `MYSQL_URL` chứa Service URI và `MYSQL_CA` chứa nguyên chứng chỉ PEM nhiều dòng. Không đưa mật khẩu hoặc chứng chỉ vào Git. Kết nối từ Render kiểm tra cả CA và tên máy chủ.
-3. Khi `MYSQL_SETUP=true`, lệnh `npm run start:render` chạy bốn script trên trước khi mở cổng. Tài khoản tạo dữ liệu cần quyền tạo bốn database và các bảng liên quan. Có thể chạy riêng `npm run db:setup` ở máy quản trị có biến `MYSQL_URL` và `MYSQL_CA`. Nếu đã có dữ liệu, sao lưu trước khi nâng cấp.
+3. Khi `MYSQL_SETUP=true`, lệnh `npm run start:render` chạy năm script trên trước khi mở cổng. Tài khoản tạo dữ liệu cần quyền tạo bốn database và các bảng liên quan. Có thể chạy riêng `npm run db:setup` ở máy quản trị có biến `MYSQL_URL` và `MYSQL_CA`. Nếu đã có dữ liệu, sao lưu trước khi nâng cấp.
 4. Sau khi cài đặt, nên đổi `MYSQL_SETUP` thành `"false"` trong Blueprint và dùng tài khoản ứng dụng ít quyền hơn. Lúc đó máy chủ chỉ kiểm tra schema rồi khởi động. Cần quyền SELECT, INSERT, UPDATE, DELETE trong boardspace, SELECT, INSERT trên sam_loc.settlements và quyền Phỏm bên dưới.
 5. Kiểm tra log có `MySQL schema ready`, mở `/healthz` và `/api/sam/tables` trên tên miền HTTPS của Render. Thử đăng ký, vào bàn từ hai trình duyệt và bật thoại. Dùng một instance. Free Web Service có thể ngủ khi không dùng, dữ liệu ván đang chơi chỉ nằm trong RAM.
 
@@ -51,11 +52,15 @@ Các POST dùng JSON với Content-Type application/json. Username dài 3–16 k
 | POST /api/invite | `{"username":"player02","code":"ABCD2345"}`. Người gửi phải ở phòng còn ghế và hai người đã kết bạn |
 | POST /api/gift | `{"code":"..." }` → số xu được cộng, hoặc lỗi hết hạn, hết lượt tài khoản hoặc hết lượt toàn hệ thống |
 
+## Thưởng đăng nhập
+
+Nếu đã chạy 001–004, chỉ cần chạy [005_daily_login.sql](005_daily_login.sql) trên Aiven. Khóa chính của bảng `boardspace.daily_login_rewards` gồm tài khoản và ngày tại Việt Nam. Ghi nhận thưởng và cộng tiền vào ví dùng chung nằm trong cùng giao dịch đăng nhập.
+
 ## Cập nhật Phỏm
 
 Với hệ thống đang chạy Sâm lốc, mở [004_phom.sql](004_phom.sql) trong MySQL Workbench trên cùng máy chủ Aiven và chạy toàn bộ file một lần trước khi triển khai. Kết quả cần có `phom_tables = 4` và `shared_wallet = 1`. Giữ nguyên `MYSQL_URL` và CA. Nếu tách tài khoản chạy ứng dụng, cấp SELECT và INSERT trên `phom.*` cùng quyền UPDATE trên `phom.rooms` để ghi nhận lại cùng phòng. Tài khoản này cũng cần các quyền ví chung ở trên.
 
-Danh sách bàn công khai dùng `GET /api/phom/tables`. Các phòng đang mở, bài trên tay và nọc nằm trong bộ nhớ một máy chủ. Khi kết thúc ván tính xu, máy chủ ghi phòng lần đầu vào `phom.rooms`, kết quả vào `phom.settlements`, bốn ghế vào `phom.hand_players` và các khoản chuyển vào `phom.transfers`. Tất cả nằm trong cùng giao dịch với việc cập nhật `boardspace.wallets`. UUID của ván ngăn ghi tiền hai lần. Phòng thử không ghi vào cơ sở dữ liệu. Khởi động lại khi đang chơi sẽ hủy ván chưa lưu.
+Danh sách bàn công khai dùng `GET /api/phom/tables`. Các phòng đang mở, bài trên tay và nọc nằm trong bộ nhớ một máy chủ. Khi kết thúc ván tính xu, máy chủ ghi phòng lần đầu vào `phom.rooms`, kết quả vào `phom.settlements`, các ghế tham gia vào `phom.hand_players` và các khoản chuyển vào `phom.transfers`. Tất cả nằm trong cùng giao dịch với việc cập nhật `boardspace.wallets`. UUID của ván ngăn ghi tiền hai lần. Phòng thử không ghi vào cơ sở dữ liệu. Khởi động lại khi đang chơi sẽ hủy ván chưa lưu.
 
 ## Cập nhật Sâm lốc
 

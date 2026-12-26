@@ -95,7 +95,10 @@ function checkU(hand, eatenCards = [], plans = combinations(hand, eatenCards)) {
 }
 function canEat(player, last) {
   if (!last || last.sourcePlayerId === player.i) return false;
-  return !!findBestPhoms([...player.hand, last], [...player.eatenCards, last]);
+  const required = player.eatenCards.filter(
+    (c) => !player.phoms?.some((group) => group.includes(c)),
+  );
+  return !!findBestPhoms([...player.hand, last], [...required, last]);
 }
 // Explore different targets and send orders. A sent card can unlock the next
 // one, e.g. 7 then 8 on a 4-5-6 run. Keep the highest discard for last.

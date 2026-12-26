@@ -22,6 +22,7 @@ async function setup() {
         "002_city_fortune.sql",
         "003_sam_loc.sql",
         "004_phom.sql",
+        "005_daily_login.sql",
       ]) {
         await db.query(
           await readFile(path.join(__dirname, "database", file), "utf8"),
@@ -30,6 +31,7 @@ async function setup() {
       }
     }
     await db.query("SELECT balance FROM boardspace.wallets LIMIT 0");
+    await db.query("SELECT reward_day FROM boardspace.daily_login_rewards LIMIT 0");
     await db.query("SELECT expires_utc FROM boardspace.gift_codes LIMIT 0");
     await db.query("SELECT hand_id FROM sam_loc.settlements LIMIT 0");
     await db.query("SELECT hand_id FROM phom.settlements LIMIT 0");

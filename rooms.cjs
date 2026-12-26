@@ -3,7 +3,7 @@ const { durations } = require("./game-data.js");
 const { createMatch } = require("./room-engine.cjs");
 const { createPhom } = require("./phom-engine.cjs");
 const cardGame = (s) => s?.game === "sam" || s?.game === "phom";
-const seatsRequired = (s) => (s.game === "phom" ? 4 : 2);
+const seatsRequired = 2;
 const { createSam } = require("./sam-engine.cjs");
 const { minimum } = require("./sam-rules.js");
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -22,8 +22,7 @@ function options(s) {
   if (cardGame(s)) {
     const { count, stake } = s;
     if (
-      (s.game === "phom" && count !== 4) ||
-      ![4, 5].includes(count) ||
+      !(s.game === "phom" ? [2, 3, 4] : [4, 5]).includes(count) ||
       !inRange(stake, 10, 50000)
     )
       return null;
@@ -259,7 +258,7 @@ function createRooms({
       return rooms.delete(room.code);
     }
     if (
-      seats.filter(Boolean).length < seatsRequired(settings) ||
+      seats.filter(Boolean).length < seatsRequired ||
       seats.some((p) => p && !p.bot && !p.ws)
     ) {
       if (!force) return lobby(room);
@@ -425,7 +424,9 @@ function createRooms({
         } else if (msg.type === "quick") {
           if (
             typeof msg.practice !== "boolean" ||
-            ![0, 4, 5].includes(msg.count)
+            !(msg.game === "phom" ? [0, 2, 3, 4] : [0, 4, 5]).includes(
+              msg.count,
+            )
           )
             return ws.close(4000);
           if (!msg.practice && !identity) return ws.close(4010);
@@ -531,6 +532,26 @@ function createRooms({
       const i = room.seats.indexOf(p),
         host = p === room.host;
       const { seats, settings, game } = room;
+      if (msg.type === "chat") {
+        if (!game || i < 0 || p.chatAfter > Date.now()) return;
+        const text =
+          typeof msg.text === "string"
+            ? msg.text.replace(/[\x00-\x1f\x7f]/g, " ").trim()
+            : "";
+        const sticker = inRange(msg.emoji, 0, 8);
+        if (
+          sticker
+            ? msg.text !== undefined
+            : msg.emoji !== undefined || !text || [...text].length > 100
+        )
+          return;
+        p.chatAfter = Date.now() + 750;
+        return broadcast(room, {
+          type: "chat",
+          seat: i,
+          ...(sticker ? { emoji: msg.emoji } : { text }),
+        });
+      }
       if (cardGame(settings) && msg.type === "kick") {
         const target = seats[msg.slot];
         if (
@@ -630,7 +651,7 @@ function createRooms({
           seats.forEach((q, j) => {
             if (q) groups.add(Math.floor(j / settings.teamSize));
           });
-          if (groups.size < seatsRequired(settings)) return reject("teams");
+          if (groups.size < seatsRequired) return reject("teams");
           if (
             paid(room) &&
             seats.some(

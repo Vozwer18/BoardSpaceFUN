@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 100 140" fill="none" stroke="#f7cc7c">
+ <defs>
+  <pattern id="silk" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M5 0L10 5 5 10 0 5Z" stroke="#d86471" stroke-width=".6"/></pattern>
+  <g id="petal"><path d="M0 0Q-13 -12 0 -30Q13 -12 0 0" fill="#a4264b"/><path d="M0 -7Q-7 -14 0 -25Q7 -14 0 -7" fill="#e48a78"/></g>
+  <g id="row"><use xlink:href="#petal"/><use xlink:href="#petal" transform="rotate(30)"/><use xlink:href="#petal" transform="rotate(60)"/></g>
+  <g id="bloom"><use xlink:href="#row"/><use xlink:href="#row" transform="rotate(90)"/><use xlink:href="#row" transform="rotate(180)"/><use xlink:href="#row" transform="rotate(270)"/><circle r="9" fill="#b43555"/><circle r="5" fill="#f7cc7c"/></g>
+  <g id="border"><path d="M10 68 Q18 42 50 12Q82 42 90 68 M12 40C9 10 34 10 27 23S12 18 22 20 M88 40C91 10 66 10 73 23S88 18 78 20" stroke-width="1.4"/><use xlink:href="#bloom" transform="translate(50 29) scale(.32)"/></g>
+ </defs>
+ <rect width="100" height="140" fill="#9c1746"/><rect x="4" y="4" width="92" height="132" stroke-width="3" fill="url(#silk)"/><rect x="8" y="8" width="84" height="124"/>
+ <use xlink:href="#border"/><use xlink:href="#border" transform="rotate(180 50 70)"/>
+ <circle cx="50" cy="70" r="34" fill="#6e1336" stroke-width="2"/><use xlink:href="#bloom" transform="translate(50 70)"/>
+</svg>

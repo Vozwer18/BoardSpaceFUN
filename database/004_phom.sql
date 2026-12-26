@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS settlements (
   CHECK (JSON_TYPE(summary)='OBJECT')
 ) ENGINE=InnoDB;
 
--- Bốn ghế 0..3. Máy không có ví. Không xếp hạng các nhà thua khi có Ù.
+-- Từ 2 đến 4 người, ghế 0..3. Máy không có ví. Không xếp hạng các nhà thua khi có Ù.
 CREATE TABLE IF NOT EXISTS hand_players (
   hand_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   seat_no TINYINT UNSIGNED NOT NULL,
@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS hand_players (
 
 -- Ăn thường lần lượt x1, x2, x3. Ăn chốt x4.
 -- Nhì, ba, tư trả x1, x2, x3. Móm trả x5 thay thứ hạng.
--- Ù thường, khan, gửi x5. Ù tròn x10. Đền thay cả ba nhà x15 hoặc x30.
+-- Ù thường, khan, gửi x5. Ù tròn x10. Đền theo số đối thủ, tối đa x15 hoặc x30.
 CREATE TABLE IF NOT EXISTS transfers (
   hand_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   seq TINYINT UNSIGNED NOT NULL,

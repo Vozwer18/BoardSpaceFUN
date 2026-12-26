@@ -1,5 +1,6 @@
 const { createPool } = require("mysql2/promise");
 const { randomBytes, scrypt, timingSafeEqual } = require("node:crypto");
+const { changeCoins } = require("./wallet.cjs");
 const derive = require("node:util").promisify(scrypt);
 
 function mysqlOptions(url) {
@@ -247,6 +248,7 @@ function createAccounts(url) {
       )
         return reply(401, { error: "credentials" });
       const next = randomBytes(32).toString("hex");
+      let reward = 0;
       const profile = await transaction(pool, async (db) => {
         if (registration) {
           const [result] = await db.execute(
@@ -275,14 +277,26 @@ function createAccounts(url) {
           `INSERT INTO account_sessions(token_hash,player_id,expires_at) VALUES(?,?,NOW()+INTERVAL ${idleSeconds} SECOND)`,
           [digest(next), account.id],
         );
-        await db.execute("INSERT IGNORE INTO wallets(player_id) VALUES(?)", [
-          account.id,
-        ]);
+        await db.execute(
+          "INSERT INTO wallets(player_id) VALUES(?) ON DUPLICATE KEY UPDATE balance=balance",
+          [account.id],
+        );
+        if (!registration) {
+          const [claim] = await db.execute(
+            "INSERT IGNORE INTO daily_login_rewards(player_id,reward_day,amount) VALUES(?,DATE(UTC_TIMESTAMP()+INTERVAL 7 HOUR),5000)",
+            [account.id],
+          );
+          if (claim.affectedRows) {
+            reward = 5000;
+            await changeCoins(db, account.id, reward);
+          }
+        }
         const { id, username: handle, name, avatar } = account;
         return { id, username: handle, name, avatar };
       });
       if (key) games?.rotate(key, profile.id, digest(next).toString("hex"));
       roomHeader(profile.id);
+      if (reward) res.setHeader("X-Daily-Reward", String(reward));
       cookie(next);
       return reply(registration ? 201 : 200, profile);
     } catch (error) {

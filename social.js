@@ -6,7 +6,7 @@ const social = (() => {
   const hidden = new Set();
   const label = () => t("Friends", "Bạn bè");
   function wallet() {
-    return `<h2 class="coinLine"><span class="coin">★</span>${account ? "<span data-wallet>" + (state ? coinAmount(state.balance) : "…") + "</span> " + t("coins", "xu") : t("5,000 coins", "5.000 xu")}</h2>${account ? "" : "<p>" + t("Welcome gift on first login.", "Quà tặng lần đầu đăng nhập.") + "</p>"}${btn(t("Redeem code", "Nhập giftcode"), account ? "social.gift()" : "login()", "green")}`;
+    return `<h2 class="coinLine"><span class="coin">★</span>${account ? "<span data-wallet>" + (state ? coinAmount(state.balance) : "…") + "</span> " + t("coins", "xu") : t("5,000 coins", "5.000 xu")}</h2>${account ? "" : "<p>" + t("Daily sign-in bonus.", "Thưởng đăng nhập mỗi ngày.") + "</p>"}${btn(t("Redeem code", "Nhập giftcode"), account ? "social.gift()" : "login()", "green")}`;
   }
   function rows() {
     return (

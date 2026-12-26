@@ -172,6 +172,9 @@ const online = (() => {
           else if (match?.remote) status();
           else if (sam.active) sam.sync(room);
           break;
+        case "chat":
+          tableChat.receive({ ...data, name: room?.seats[data.seat]?.name });
+          break;
         case "phom":
         case "sam":
           sam.update(data, room);
@@ -460,9 +463,7 @@ const online = (() => {
       ) +
       (host
         ? '<button class="green startOnline" onclick="online.start()" ' +
-          (!ready || groups.size < (room.settings.game === "phom" ? 4 : 2)
-            ? "disabled"
-            : "") +
+          (!ready || groups.size < 2 ? "disabled" : "") +
           ">" +
           t("Start game", "Bắt đầu") +
           "</button>"
@@ -472,10 +473,10 @@ const online = (() => {
             "green readyOnline",
           )) +
       '</div><small class="netHint">' +
-      (room.settings.game === "phom" && groups.size < 4
+      (room.settings.game === "phom" && groups.size < 2
         ? t(
-            "Fill all 4 seats with players or bots.",
-            "Cần đủ 4 ghế. Chủ bàn có thể thêm máy.",
+            "Start with at least 2 players or bots.",
+            "Cần ít nhất 2 người. Chủ bàn có thể thêm máy.",
           )
         : host && groups.size < 2
           ? errors.teams()
@@ -683,11 +684,7 @@ const online = (() => {
         "</p>" +
         btn(t("Cancel", "Hủy"), "modal.close()") +
         " " +
-        btn(
-          t("Return to table", "Trở lại bàn"),
-          "online.takeOver()",
-          "green",
-        ),
+        btn(t("Return to table", "Trở lại bàn"), "online.takeOver()", "green"),
     );
   }
   function takeOver() {
@@ -697,7 +694,8 @@ const online = (() => {
     if (!seat || seat.playerId !== account?.id || online.active) return;
     if (seat.playerId) return restore({ resume: seat.code });
     const guest = read(localStorage, guestKey);
-    if (!guest || guest.token !== seat.token || guest.until <= Date.now()) return;
+    if (!guest || guest.token !== seat.token || guest.until <= Date.now())
+      return;
     auth = guest;
     connect({ type: "resume", ...guest, passive: false });
   }
@@ -723,6 +721,7 @@ const online = (() => {
     joinTable,
     copyCode,
     notice,
+    chat: (fields) => send("chat", fields),
     play: (fields) => send("answer", fields),
     get code() {
       return room?.code;

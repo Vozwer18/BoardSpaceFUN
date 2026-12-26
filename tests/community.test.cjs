@@ -81,7 +81,9 @@ test(
       assert.equal((await redeem(a, unlimited)).amount, 1000000);
     assert.equal((await redeem(a, expired)).error, "ended");
     await a.login();
-    assert.equal(await wallet(a), 5005000);
+    assert.equal(await wallet(a), 5010000);
+    await a.login();
+    assert.equal(await wallet(a), 5010000);
     await db.execute("UPDATE gift_codes SET redeemed=19 WHERE code=?", [
       limited,
     ]);
@@ -97,7 +99,7 @@ test(
       ],
     };
     await Promise.all([accounts.settle(receipt), accounts.settle(receipt)]);
-    assert.equal(await wallet(a), 5004800);
+    assert.equal(await wallet(a), 5009800);
     assert.equal(await wallet(b), 1005200);
     await a.api("friend", { username: b.username, action: "add" });
     await a.api("friend", { username: b.username, action: "accept" });

@@ -1,0 +1,185 @@
+.talkBtn svg {
+  display: block;
+  width: 1.35em;
+  height: 1.35em;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.9;
+  fill: none;
+}
+.chatPanel,
+.chatBubble {
+  position: fixed;
+  z-index: 240;
+  border: 1px solid #cfac66;
+  color: #302419;
+  background: #fffaf0;
+  box-shadow: 0 5px 20px #1f0a1040;
+  border-radius: 15px;
+  line-height: 1.24;
+  font-size: 15px;
+  padding: 8px;
+}
+.chatPanel {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: calc(100vw - 12px);
+}
+.chatPanel input {
+  border: none;
+  min-width: 0;
+  width: 14em;
+  padding: 0.5em;
+  background: white;
+  border-radius: 8px;
+  font-size: 16px;
+  color: #32201c;
+}
+.chatPanel small {
+  font-size: 11px;
+  color: #695543;
+}
+.quickEmojiPanel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  width: min(354px, 94vw, 76dvh);
+  max-height: 91dvh;
+  overflow: auto;
+}
+.quickEmojiPanel button {
+  min-width: 0;
+  padding: 1px;
+  border: 1px solid transparent;
+  background: #fff8eb;
+  border-radius: 10px;
+}
+.quickEmojiPanel button:hover,
+.quickEmojiPanel button:focus-visible {
+  border-color: #ad7a2c;
+  background: #ffedc6;
+}
+.reaction {
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  font-size: clamp(10px, min(3.15vw, 2.9dvh), 13px);
+  line-height: 1.2;
+  color: #28213e;
+}
+.reaction b {
+  color: inherit;
+  font-weight: 1000;
+  text-wrap: balance;
+  overflow-wrap: normal;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.18em white;
+  filter: drop-shadow(0 1px 1px #4b24442b);
+}
+.reaction.city b {
+  order: -1;
+  color: #ffdd95;
+  -webkit-text-stroke-color: #2c1922;
+}
+.reaction.city[aria-label="HEHE"] b {
+  color: #fabbef;
+}
+.reaction.city[aria-label="ĐEN VL!!"] b,
+.reaction.city[aria-label="MUỐN ĐI TÙ"] b {
+  color: #231621;
+  -webkit-text-stroke-color: white;
+}
+.reaction span {
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  background-size: 300% 300%;
+  margin-bottom: 2px;
+}
+.reaction.sam span {
+  background-image: url(assets/emo1.webp);
+}
+.reaction.phom span {
+  background-image: url(assets/emo2.webp);
+}
+.reaction.city span {
+  background-image: url(assets/emo3.webp);
+}
+.chatBubble {
+  pointer-events: none;
+  z-index: 230;
+  max-width: min(16em, 58vw);
+  overflow-wrap: anywhere;
+  padding: 9px 13px;
+  animation: chatPop 0.24s ease-out;
+}
+.chatBubble .reaction {
+  width: clamp(84px, 13dvh, 112px);
+  font-size: clamp(11px, 1.6dvh, 14px);
+}
+.chatBubble:after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: #fffaf0;
+  left: var(--tip);
+  top: 0;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border: solid #cfac66;
+  border-width: 1px 0 0 1px;
+}
+.chatBubble.above:after {
+  top: 100%;
+  transform: translate(-50%, -50%) rotate(225deg);
+}
+@keyframes chatPop {
+  from {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  70% {
+    transform: scale(1.06);
+  }
+}
+@media (max-width: 490px) {
+  .samTop > div {
+    gap: 3px;
+  }
+  .samTop > div button {
+    padding: 0.2em;
+    min-width: 28px;
+  }
+  .samTop .inGameCode {
+    font-size: 10px;
+    padding: 0.35em;
+  }
+  .samTop .inGameCode i {
+    display: none;
+  }
+}
+.chatBubble.longText {
+  font-size: 13px;
+  max-width: min(21em, 74vw);
+}
+@media (max-height: 470px) {
+  .chatBubble.longText {
+    font-size: 12px;
+    max-width: 22em;
+  }
+}
+.handFooter .talkBtn {
+  padding: 0.48em;
+  vertical-align: middle;
+  color: #731834;
+  background: #fff9eb;
+  border: 1px solid #c5a36c;
+  margin-right: 0.25em;
+}
+@media (max-width: 420px) {
+  .handFooter button {
+    padding: 0.48em 0.65em;
+  }
+}

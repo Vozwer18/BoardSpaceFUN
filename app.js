@@ -96,10 +96,13 @@ const boardView = (() => {
   document.addEventListener?.("keydown", (e) => {
     if (e.key === "Escape" && !native() && !$("dialog[open]")) exit();
   });
-  function buttons() {
+  function buttons(game = "city") {
     const leave = t("Exit game", "Thoát ván");
-    return `<button class="boardSize" title="${label()}" aria-label="${label()}" aria-pressed="${active()}" onclick="boardView.toggle()"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="expand" d="M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15"/><path class="shrink" d="M3 9H9V3 M15 3V9H21 M21 15H15V21 M9 21V15H3"/></svg></button>
-    <button class="boardExit" aria-label="${leave}" title="${leave}" onclick="boardView.leaveGame()">${icon("door-open")}<span>${t("Exit", "Thoát")}</span></button>`;
+    return (
+      (game ? tableChat.buttons(game) : "") +
+      `<button class="boardSize" title="${label()}" aria-label="${label()}" aria-pressed="${active()}" onclick="boardView.toggle()"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="expand" d="M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15"/><path class="shrink" d="M3 9H9V3 M15 3V9H21 M21 15H15V21 M9 21V15H3"/></svg></button>
+    <button class="boardExit" aria-label="${leave}" title="${leave}" onclick="boardView.leaveGame()">${icon("door-open")}<span>${t("Exit", "Thoát")}</span></button>`
+    );
   }
   function leaveGame() {
     if (online.active) return online.exit();
@@ -359,6 +362,7 @@ async function accountRequest(action, data, meta) {
   const result = await response.json();
   if (!response.ok) throw new Error(result.error);
   if (meta) {
+    meta.reward = Number(response.headers.get("X-Daily-Reward"));
     meta.ttl = Number(response.headers.get("X-Session-Ms"));
     meta.resume = response.headers.get("X-Resume-Room");
     meta.active = response.headers.get("X-Active-Room");
@@ -473,6 +477,14 @@ function login(register = false) {
       presence.watch();
       presence.changed();
       online.restore(meta);
+      if (meta.reward) {
+        online.notice(
+          t("Daily login +", "Thưởng đăng nhập +") +
+            coinAmount(meta.reward) +
+            t(" coins", " xu"),
+        );
+        sfx.play("coins");
+      }
     } catch (error) {
       warning.textContent = accountError(error);
     } finally {

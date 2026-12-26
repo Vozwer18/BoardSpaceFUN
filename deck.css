@@ -1,0 +1,237 @@
+.playingCard {
+  background: #fff6df;
+  color: #222033;
+  isolation: isolate;
+  font-family: Georgia, serif;
+}
+.playingCard.red {
+  color: #aa1b30;
+}
+.playingCard > span {
+  z-index: 1;
+  background: #fff6df;
+  border-radius: 15%;
+  padding: 0.05em;
+  top: 3%;
+  left: 3%;
+  line-height: 1;
+}
+.playingCard > span:last-child {
+  right: 3%;
+  bottom: 3%;
+}
+.playingCard em {
+  inset: 4%;
+  transform: none;
+  box-shadow: inset 0 0 0 1px #b58c49;
+  border-radius: 3%;
+}
+.court,
+.royalSeal {
+  background-image: url(assets/courts.webp);
+  background-size: 300% 200%;
+  background-position: var(--column, 0%) var(--animal, 0%);
+}
+.court.Q {
+  --column: 50%;
+}
+.court.K,
+.royalSeal {
+  --column: 100%;
+}
+.duck {
+  --animal: 100%;
+}
+.pips {
+  background: radial-gradient(#fffdf4, #fff1d4);
+}
+.pips b {
+  color: inherit;
+  position: absolute;
+  transform: translate(-50%, -50%) rotate(var(--flip));
+  font:
+    normal calc(0.21 * var(--cw))/1 Georgia,
+    serif;
+}
+.p1 b {
+  font-size: calc(0.66 * var(--cw));
+}
+.p2 b,
+.p3 b {
+  font-size: calc(0.32 * var(--cw));
+}
+.samBacks span,
+.phStock {
+  background: #a92145 url(assets/lotus-back.svg) center/100% 100%;
+  border-color: #fff2d4;
+}
+.samBacks span {
+  box-shadow: 0 2px 3px #10030f80;
+}
+.phStock b {
+  background: #610c24e6;
+  border-radius: 0.2em;
+  padding: 0 0.2em;
+}
+.olderDrops {
+  position: relative;
+  cursor: pointer;
+}
+.olderDrops summary {
+  list-style: none;
+  border-radius: 6px;
+  background: #351021bb;
+  padding: 0.2em 0.4em;
+  color: #ffe099;
+}
+.olderDrops div {
+  display: flex;
+  position: absolute;
+  bottom: 120%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #451023;
+  box-shadow: 0 4px 9px #0006;
+  padding: 0.45em;
+  gap: 3px;
+  z-index: 3;
+  flex-wrap: wrap;
+  width: 10em;
+  border-radius: 8px;
+}
+.east .olderDrops div {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+.west .olderDrops div {
+  left: 0;
+  transform: none;
+}
+.handSummary {
+  background: radial-gradient(ellipse, #421623ba, #1e0613ed);
+  backdrop-filter: blur(3px);
+}
+.panel.samReport {
+  font-size: clamp(13px, 2dvh, 18px);
+  width: min(94vw, 38em);
+  background: linear-gradient(120deg, #fff9e9, #f5e5c4);
+  border: 3px double #c0984b;
+  box-shadow: 0 15px 70px #130215b0;
+  color: #502132;
+  border-radius: 19px;
+  padding: 0 1em;
+  text-align: center;
+}
+.winnerBand {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1em;
+  margin: 0 -1em 0.65em;
+  padding: 1em;
+  color: #ffe3a5;
+  background: radial-gradient(ellipse at top, #ae3550, #5d0924);
+  border-bottom: 3px double #deb35e;
+}
+.winnerBand h1 {
+  font-size: 1.65em;
+  margin: 0.12em 0;
+  color: #fff7d7;
+  overflow-wrap: anywhere;
+}
+.royalSeal {
+  width: 4.3em;
+  aspect-ratio: 1;
+  flex: none;
+  background-size: 300% 300%;
+  background-position: 100% 4%;
+  border-radius: 100%;
+  border: 3px double #e9b967;
+  box-shadow: 0 3px 8px #2b041b99;
+}
+
+.samReport .friendRow {
+  background: #fffbef;
+  padding: 0.4em 0.65em;
+  gap: 0.6em;
+  margin: 0.3em 0;
+  border: 1px solid #c7904f66;
+  color: #512136;
+}
+.samReport .victor {
+  background: #ffe199;
+  border-color: #d89f33;
+}
+.samReport .friendRow > strong {
+  color: #006343;
+  white-space: nowrap;
+}
+.samReport .friendRow > strong.negative {
+  color: #ae1c35;
+}
+.samReport .leftover {
+  display: flex;
+  --cw: clamp(22px, 4dvh, 34px);
+  margin-top: 0.24em;
+  overflow: visible;
+}
+.leftover .playingCard + .playingCard {
+  margin-left: calc(-0.5 * var(--cw));
+}
+.leftover .playingCard {
+  font-size: calc(0.34 * var(--cw));
+}
+.leftover .playingCard > span:last-child {
+  display: none;
+}
+.samReport .samReceipt {
+  border-top: 1px solid #b5814755;
+  margin: 0.45em auto 0;
+  color: #6b4838;
+}
+.handFooter {
+  position: sticky;
+  bottom: 0;
+  background: #fbefd5;
+  border-top: 1px solid #d3ae74;
+  margin: 0 -1em;
+  padding: 0.6em;
+  z-index: 2;
+}
+.handFooter p {
+  font-size: 0.88em;
+  margin: 0.45em 0 0;
+}
+.samReport .friendRow {
+  border-radius: 0.55em;
+}
+@media (max-height: 600px) {
+  .samReport .winnerBand {
+    padding: 0.5em;
+  }
+  .samReport .royalSeal {
+    width: 3.5em;
+  }
+  .samReport .friendRow {
+    padding: 0.22em 0.5em;
+  }
+  .handFooter p {
+    display: inline-block;
+    margin-left: 0.45em;
+  }
+}
+@media (max-width: 480px) {
+  .panel.samReport {
+    font-size: 13px;
+  }
+  .samReport .leftover {
+    --cw: 5vw;
+  }
+  .samReport .friendRow {
+    padding: 0.4em;
+  }
+  .samReport .friendRow .avatar {
+    width: 2em;
+  }
+}

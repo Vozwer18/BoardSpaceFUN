@@ -5,9 +5,8 @@ const phomView = (() => {
   const label = (id) => rank(id) + symbol(id);
   const red = (id) => (id % 4 < 2 ? "red" : "");
   function card(id, attrs = "") {
-    const tag = attrs ? "button" : "span",
-      corner = "<span>" + rank(id) + "<br>" + symbol(id) + "</span>";
-    return `<${tag} class="playingCard ${red(id)}" aria-label="${label(id)}" ${attrs}>${corner}<em>${symbol(id)}</em>${corner}</${tag}>`;
+    const tag = attrs ? "button" : "span";
+    return `<${tag} class="playingCard ${red(id)}" aria-label="${label(id)}" ${attrs}>${cardFace(rank(id), symbol(id), "duck")}</${tag}>`;
   }
   const fan = () =>
     '<span class="samFan">' +
@@ -20,16 +19,16 @@ const phomView = (() => {
       '<div class="samRules">' +
         [
           t(
-            "Four seats, counterclockwise. The leader gets 10 cards and discards first. Others get 9. Draw from the stock or take the last discard to complete a meld.",
-            "4 người đi ngược chiều kim đồng hồ. Nhà đầu nhận 10 lá và đánh trước, mỗi nhà còn lại nhận 9 lá. Bốc nọc hoặc ăn lá vừa đánh để tạo phỏm.",
+            "2–4 players, counterclockwise. The leader gets 10 cards and discards first. Others get 9. Draw from the stock or take the last discard to complete a meld.",
+            "2–4 người đi ngược chiều kim đồng hồ. Nhà đầu nhận 10 lá và đánh trước, mỗi nhà còn lại nhận 9 lá. Bốc nọc hoặc ăn lá vừa đánh để tạo phỏm.",
           ),
           t(
             "Meld 3 or 4 of one rank or a suited run of 3 or more. A–2–3 and Q–K–A are valid, K–A–2 is not. Taken cards must stay in separate, non-overlapping melds.",
             "Phỏm gồm 3–4 lá cùng số, hoặc ít nhất 3 lá liên tiếp cùng chất. Có A–2–3 và Q–K–A, không có K–A–2. Mỗi lá ăn phải luôn nằm trong phỏm, mỗi lá chỉ thuộc một phỏm.",
           ),
           t(
-            "Take a discard for 1×, 2×, then 3×. A fourth-round discard costs 4× instead. On round 4 lay down the suggested melds, then send matching cards to earlier melds before your last discard.",
-            "Ăn cây thường lần lượt ×1, ×2, ×3. Ăn cây chốt tính ×4. Ở vòng 4, hạ phỏm được gợi ý rồi gửi bài rác vào phỏm đã hạ trước khi đánh lá cuối.",
+            "Take a discard for 1×, 2×, then 3×. A final discard costs 4×. Taking rotates discard piles one seat. When fewer stock cards remain than players, select melds or use Auto, then send cards. Taken cards keep their blue border in the meld. Unless someone wins by Ù, score after the final draw and discard.",
+            "Ăn cây thường lần lượt ×1, ×2, ×3. Ăn cây chốt tính ×4. Khi ăn, các chồng bài đánh xoay một ghế. Khi nọc còn ít lá hơn số người, chọn bài để hạ hoặc bấm Hạ tự động rồi gửi bài. Lá ăn giữ viền xanh trong bộ đã hạ. Nếu không ai Ù, tính điểm sau khi bốc hết nọc và đánh lá cuối.",
           ),
           t(
             "Lowest deadwood wins. A is 1, J/Q/K are 11/12/13. Earlier melds break ties. No meld ranks last, in play order. Second to fourth pay 1×, 2×, 3×. No meld pays 5× instead.",
@@ -61,38 +60,106 @@ const phomView = (() => {
     mom: "Móm",
     rank: t("Placement", "Thứ hạng"),
   });
-  const strip = (cards) =>
-    cards.map((c) => `<b class="mini ${red(c)}">${label(c)}</b>`).join("");
-  const melds = (groups) =>
-    groups.map((g) => '<span class="phGroup">' + strip(g) + "</span>").join("");
+  const strip = (cards, eaten = []) =>
+    cards
+      .map(
+        (c) =>
+          `<b class="mini ${red(c)} ${eaten.some((v) => v.id === c) ? "fromDiscard" : ""}">${label(c)}</b>`,
+      )
+      .join("");
+  const melds = (groups, eaten) =>
+    groups
+      .map((g) => '<span class="phGroup">' + strip(g, eaten) + "</span>")
+      .join("");
+  // One public rack per seat. A taken card moves into its meld and keeps
+  // its outline. Cards already laid are never drawn a second time.
+  function rack(p) {
+    const laid = new Set(p.phoms.flat());
+    const taken = new Set(p.eatenCards.map((c) => c.id));
+    const loose = [...taken].filter((id) => !laid.has(id));
+    const cell = (id, sideways = false) =>
+      `<span class="${sideways ? "taken" : "laid"} ${taken.has(id) ? "fromDiscard" : ""}" data-drop="${id}">${card(id)}</span>`;
+    const groups = p.phoms
+      .map(
+        (group) =>
+          `<span class="laidGroup">${group.map((id) => cell(id)).join("")}</span>`,
+      )
+      .join("");
+    const size = laid.size + loose.length;
+    // A group exposes its first card and a fraction of each following card.
+    // Reserve extra room for sideways cards and gaps between groups.
+    const units =
+      p.phoms.length +
+      (laid.size - p.phoms.length) * 0.42 +
+      (loose.length ? 1.36 + 0.67 * (loose.length - 1) : 0);
+    const gaps = Math.max(0, p.phoms.length + loose.length - 1);
+    return `<div class="phTaken" style="--units:${Math.max(1, units)};--gaps:${gaps}">${groups}${loose.map((id) => cell(id, true)).join("")}${p.isMom && !size ? '<strong class="mom">MÓM</strong>' : ""}</div>`;
+  }
   function results(state, name) {
     const r = state.result;
+    const places = vi
+      ? ["Nhất", "Nhì", "Ba", "Bét"]
+      : ["1st", "2nd", "3rd", "4th"];
+    const penalty =
+      r.denSeat != null
+        ? `<p>${name(r.denSeat)} ${r.denReason === "three" ? t("pays for feeding three cards", "đền do cho ăn 3 cây") : t("pays for the final discard", "đền chốt")}</p>`
+        : "";
     return (
-      (r.denSeat != null
-        ? "<p>" +
-          name(r.denSeat) +
-          (r.denReason === "three"
-            ? t(" pays for feeding 3 cards", " đền do cho ăn 3 cây")
-            : t(" pays for the final discard", " đền chốt")) +
-          "</p>"
-        : "") +
-      state.players
-        .slice()
-        .sort((a, b) => (a.place ?? 5) - (b.place ?? 5))
-        .map(
-          (p) =>
-            `<div class="friendRow phResult">${face(p.pic)}<div>${p.place ? "#" + p.place + " " : ""}${name(p.i)} ${p.isMom ? " · Móm" : r.reason === "points" ? " · " + p.points + t(" pts", " điểm") : ""}<small>${melds(p.phoms)} ${p.hand.map(label).join(" ")}</small></div><strong class="${p.delta < 0 ? "negative" : ""}">${p.delta > 0 ? "+" : ""}${coinAmount(p.delta)}</strong></div>`,
-        )
-        .join("")
+      penalty +
+      `<div class="phResults" style="--total:${state.players.length}">${state.players
+        .map((p) => {
+          const rank = p.place ? places[p.place - 1] : t("Lost", "Thua");
+          const sub = p.isMom
+            ? "Móm"
+            : p.points != null
+              ? p.points + t(" pts", " điểm")
+              : "";
+          return `<div data-chat-seat="${p.i}" class="resultPlace ${p.i === r.winner ? "victor" : ""}">
+        <h2>${rank}</h2>${face(p.pic)}<strong>${name(p.i)}</strong>
+        <div class="cashBand ${p.delta < 0 ? "negative" : ""}">${p.delta > 0 ? "+" : ""}${coinAmount(p.delta)} <span class="coin">★</span></div>
+        <div class="phRemains" style="--n:${p.hand.length}">${p.hand.map((c) => card(c)).join("")}</div>
+        <small>${sub}</small>${melds(p.phoms, p.eatenCards)}
+      </div>`;
+        })
+        .join("")}</div>`
     );
   }
+  const laying = new Set();
   let game,
     selected = null;
   function play(action) {
     if (!game) return;
-    online.play({ id: game.id, serial: game.serial, action, card: selected });
+    if (action === "LAY")
+      online.play({
+        id: game.id,
+        serial: game.serial,
+        action: "MELD",
+        cards: [...laying],
+      });
+    else
+      online.play({ id: game.id, serial: game.serial, action, card: selected });
+  }
+  function updateLay() {
+    const valid = game.meldChoices?.some((groups) => {
+      const cards = groups.flat();
+      return cards.length === laying.size && cards.every((c) => laying.has(c));
+    });
+    $("#phLay").disabled = !valid;
+    main
+      .querySelectorAll("[data-card]")
+      .forEach((el) =>
+        el.setAttribute("aria-pressed", laying.has(+el.dataset.card)),
+      );
+    $(".phPrompt").textContent = valid
+      ? [...laying].map(label).join(" ")
+      : t("Select a meld or use Auto", "Chọn các lá tạo phỏm hoặc hạ tự động");
   }
   function select(id) {
+    if (game?.meldChoices?.length) {
+      if (laying.has(id)) laying.delete(id);
+      else laying.add(id);
+      return updateLay();
+    }
     if (!game?.legal?.includes(id)) return;
     selected = selected === id ? null : id;
     main
@@ -108,24 +175,28 @@ const phomView = (() => {
     }
   }
   function actions(data, self, name) {
+    if (!data.players.some((p) => p.i === self))
+      return t(
+        "Watching · You join next hand",
+        "Đang xem · Bạn sẽ chơi từ ván sau",
+      );
     if (data.turn !== self) return t("Waiting for ", "Chờ ") + name(data.turn);
     const action = (key, text, primary = false) =>
       btn(text, "phomView.play('" + key + "')", primary ? "samGold" : "");
     switch (data.phase) {
       case "TURN_ACTION":
         return (
-          action("DRAW", t("Draw", "Bốc nọc"), !data.legal.includes("EAT")) +
+          action("DRAW", t("Draw", "Bốc bài"), !data.legal.includes("EAT")) +
           (data.legal.includes("EAT")
             ? action("EAT", t("Take ", "Ăn ") + label(data.last.id), true)
             : "")
         );
       case "SHOWDOWN_MELD":
-        return action(
-          "MELD",
-          data.preview.length
-            ? t("Lay melds", "Hạ phỏm")
-            : t("No melds", "Hạ móm"),
-          true,
+        if (!data.preview.length)
+          return action("MELD", t("No melds", "Hạ móm"), true);
+        return (
+          `<button id="phLay" onclick="phomView.play('LAY')" disabled>${t("Lay meld", "Hạ phỏm")}</button>` +
+          action("MELD", t("Auto", "Hạ tự động"), true)
         );
       case "TURN_DISCARD":
         return (
@@ -143,29 +214,90 @@ const phomView = (() => {
     return "";
   }
   function render(data, room, top, name, report) {
-    if (data.id !== game?.id || data.serial !== game?.serial) selected = null;
+    const changed = data.id !== game?.id || data.serial !== game?.serial;
+    const rotate =
+      changed &&
+      ["EAT", "MELD", "SEND"].includes(data.event.action) &&
+      game?.id === data.id;
+    const origins = new Map();
+    if (rotate) {
+      main
+        .querySelectorAll("[data-card]")
+        .forEach((el) =>
+          origins.set(el.dataset.card, el.getBoundingClientRect()),
+        );
+      main
+        .querySelectorAll("[data-drop]")
+        .forEach((el) =>
+          origins.set(el.dataset.drop, el.getBoundingClientRect()),
+        );
+    }
+    const animate =
+      changed &&
+      data.id === game?.id &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const source =
+      data.event.action === "DRAW"
+        ? $(".phStock")
+        : $(`[data-card="${data.event.card}"]`) ||
+          $(`[data-chat-seat="${data.event.seat}"]`);
+    const fromRect = animate ? source?.getBoundingClientRect() : null;
+    if (changed) {
+      selected = null;
+      laying.clear();
+    }
     game = data;
     const self = room.self,
-      me = data.players[self],
-      current = data.players[data.turn];
-    const eaten = new Set(
-      data.players.flatMap((p) => p.eatenCards.map((c) => c.id)),
-    );
+      me = data.players.find((p) => p.i === self);
+    const eaten = new Set(me?.eatenCards.map((c) => c.id));
+    const around = data.players
+      .map((q) => q.i)
+      .sort((a, b) => ((a - self + 4) % 4) - ((b - self + 4) % 4));
+    const slots = !me
+      ? ["east", "north", "west"]
+      : around.length === 2
+        ? ["south", "north"]
+        : around.length === 3
+          ? ["south", "east", "west"]
+          : ["south", "east", "north", "west"];
     function seat(p) {
-      const pos = ["south", "east", "north", "west"][(4 + p.i - self) % 4];
-      const drops = p.discardedCards
-        .filter((c) => !eaten.has(c.id))
-        .map((c) => c.id);
+      const pos = slots[around.indexOf(p.i)];
+      const drops = p.discardedCards.slice(-4);
+      const hidden = p.discardedCards.slice(0, -4);
+      const piles = hidden.length
+        ? `<details class="olderDrops"><summary>+${hidden.length}</summary><div>${strip(hidden.map((c) => c.id))}</div></details>`
+        : "";
+      const slot = room.seats[p.i];
+      const funds =
+        slot?.balance != null && !room.settings.practice
+          ? coinAmount(slot.balance) + " ★"
+          : slot?.bot
+            ? t("Bot", "Máy")
+            : t("Practice", "Chơi thử");
+      const transfer =
+        data.event.action === "EAT" && !data.result
+          ? data.transfers.at(-1)
+          : null;
+      const sign = transfer?.from === p.i ? -1 : transfer?.to === p.i ? 1 : 0;
+
+      const back =
+        p.i !== self && !report
+          ? `<span class="phBacks" title="${p.count}${t(" cards", " lá")}"><b>${p.count}</b></span>`
+          : "";
       return `<div class="phSeat ${pos} ${p.i === data.turn ? "on" : ""}">
-      <button onclick="online.profile(${p.i})">${face(p.pic)}<span><strong>${name(p.i)}</strong><small>${p.i === data.dealer ? "♦ " : ""}${p.count}${t(" cards", " lá")} · ${t("Taken ", "Ăn ")}${p.eatenCards.length}</small></span></button>
-      ${p.i !== self && p.isMom === null ? '<div class="phBacks" aria-hidden="true">' + "<span></span>".repeat(p.count) + "</div>" : ""}
-      <div class="phDrops">${strip(drops)}</div>
-      ${p.phoms.length ? '<div class="phMelds">' + melds(p.phoms) + "</div>" : p.isMom ? "<small>Móm</small>" : ""}</div>`;
+      <button class="phPerson" data-chat-seat="${p.i}" onclick="online.profile(${p.i})">
+       <strong>${p.i === data.dealer ? '<span class="dealer">♛</span> ' : ""}${name(p.i)}</strong>${face(p.pic)}<small>${funds}</small>
+       ${sign ? `<span class="phCash ${sign < 0 ? "loss" : ""}">${sign > 0 ? "+" : "−"}${coinAmount(transfer.multiple * room.settings.stake)}</span>` : ""}
+      </button>
+      ${back}
+      ${rack(p)}
+      <div class="phDrops">${piles}${drops.map((c) => `<span class="discard ${c.id === data.last?.id ? "latest" : ""}" data-drop="${c.id}">${card(c.id)}</span>`).join("")}</div>
+      </div>`;
     }
     const ev = data.event,
       verb = {
-        DRAW: t("drew", "bốc nọc"),
-        EAT: t("took", "ăn"),
+        DRAW: t("drew", "bốc bài"),
+        EAT: t("rotated · took", "xoay bài · ăn"),
         DISCARD: t("discarded", "đánh"),
         SEND: t("sent cards", "gửi bài"),
         MELD: t("laid melds", "hạ phỏm"),
@@ -187,23 +319,86 @@ const phomView = (() => {
                   ? t("Drew ", "Vừa bốc ") + label(data.drawn) + " · "
                   : "") + t("Choose a card to discard", "Chọn một lá để đánh")
               : eat
-                ? t("Take or draw", "Ăn bài hoặc bốc nọc")
-                : t("Draw from stock", "Bốc một lá từ nọc");
+                ? t("Take or draw", "Ăn hoặc bốc bài")
+                : t("Draw a card", "Bốc một lá bài");
     main.className = "samWorld samPlaying phomPlaying";
     main.innerHTML =
-      top +
       `<section class="phFelt" ${report ? "inert" : ""}>
-     ${data.players.map(seat).join("")}
-     <div class="phMiddle"><strong>${t("Round ", "Vòng ")}${Math.min(4, current.discardedCards.length + 1)}/4　<span id="samTime"></span></strong>
-       <div class="phPiles"><button class="phStock" aria-label="${t("Draw", "Bốc nọc")}" onclick="phomView.play('DRAW')" ${draw ? "" : "disabled"}><b>${data.noc}</b><small>${t("Stock", "Nọc")}</small></button>
-       <button class="phLast" aria-label="${t("Take", "Ăn bài")}" onclick="phomView.play('EAT')" ${eat ? "" : "disabled"}>${data.last ? card(data.last.id) : "♧"}</button></div>
-       <small>${name(ev.seat)} ${verb} ${ev.card != null ? label(ev.card) : ""}</small></div>
-     <div class="phPrompt">${prompt}</div>
-     <div class="samHand">${me.hand.map((id) => card(id, `data-card="${id}" onclick="phomView.select(${id})" aria-pressed="${selected === id}" ${data.legal?.includes(id) ? "" : "disabled"} ${eaten.has(id) ? "data-eaten" : data.drawn === id ? "data-new" : ""}`)).join("")}</div>
-    </section>` +
-      (report
-        ? '<div class="handSummary">' + report + "</div>"
-        : '<div class="samActions">' + actions(data, self, name) + "</div>");
+       ${top}
+       ${data.players.map(seat).join("")}
+       <div class="phMiddle">
+        <button class="phStock" aria-label="${t("Draw", "Bốc bài")}" onclick="phomView.play('DRAW')" ${draw ? "" : "disabled"}><b>${data.noc}</b></button>
+        <div class="phTimer"><strong id="samTime"></strong><span>${data.noc < data.players.length ? t("Final round", "Vòng chốt") : ""}</span></div>
+        <div class="phEvent">${name(ev.seat)} ${verb} ${ev.card != null ? label(ev.card) : ""}</div>
+       </div>
+       <div class="phPrompt">${prompt}</div>
+       <div class="samHand">${(me?.hand || []).map((id) => card(id, `data-card="${id}" onclick="phomView.select(${id})" aria-pressed="${selected === id}" ${data.legal?.includes(id) || data.meldChoices?.length ? "" : "disabled"} ${eaten.has(id) ? "data-eaten" : data.drawn === id ? "data-new" : ""}`)).join("")}</div>
+       ${report ? "" : '<div class="samActions">' + actions(data, self, name) + "</div>"}
+      </section>` +
+      (report ? '<div class="handSummary">' + report + "</div>" : "");
+    if ($("#phLay")) updateLay();
+    if (rotate && animate) {
+      main.querySelectorAll("[data-drop]").forEach((el) => {
+        const from = origins.get(el.dataset.drop);
+        if (
+          !from ||
+          (el.classList.contains("taken") &&
+            +el.dataset.drop !== data.event.card)
+        )
+          return;
+        const to = el.getBoundingClientRect();
+        el.animate(
+          [
+            { transform: `translate(${from.x - to.x}px,${from.y - to.y}px)` },
+            { transform: getComputedStyle(el).transform },
+          ],
+          { duration: 550, easing: "ease-out" },
+        );
+      });
+    }
+    if (
+      animate &&
+      fromRect &&
+      (ev.action === "DISCARD" || ev.action === "DRAW")
+    ) {
+      const target =
+        ev.action === "DISCARD"
+          ? $(".discard.latest")
+          : ev.seat === self
+            ? $(".samHand [data-new]")
+            : $(`[data-chat-seat="${ev.seat}"] + .phBacks`);
+      if (target) {
+        const to = target.getBoundingClientRect();
+        target.animate(
+          [
+            {
+              transform: `translate(${fromRect.left - to.left}px,${fromRect.top - to.top}px) rotate(-12deg)`,
+              opacity: 0.4,
+            },
+            { transform: getComputedStyle(target).transform, opacity: 1 },
+          ],
+          { duration: 350, easing: "ease-out" },
+        );
+      }
+    }
+    if (eat) {
+      const target = main.querySelector(".discard.latest");
+      if (target) {
+        target.setAttribute("role", "button");
+        target.setAttribute(
+          "aria-label",
+          t("Take ", "Ăn ") + label(data.last.id),
+        );
+        target.tabIndex = 0;
+        target.onclick = () => play("EAT");
+        target.onkeydown = (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            play("EAT");
+          }
+        };
+      }
+    }
     if (selected != null) {
       const c = selected;
       selected = null;

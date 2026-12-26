@@ -131,7 +131,7 @@ test("Cannot discard a taken card or its support, act out of turn or reuse a ser
       [],
       [],
     ],
-    noc: [],
+    noc: cards(1, 2, 3, 5, 6),
   });
   const g = createPhom(
     { ...settings, enableUKhan: false },
@@ -163,7 +163,7 @@ test("100 deals keep private hands, terminate and balance", () => {
     try {
       g.start();
       for (let i = 0; !g.done; i++) {
-        assert(i < 55);
+        assert(i < 100);
         const s = g.snapshot(g.snapshot(0).turn);
         const other = g.snapshot((s.turn + 1) % 4);
         assert.equal(other.players[s.turn].hand, undefined);
@@ -179,10 +179,7 @@ test("100 deals keep private hands, terminate and balance", () => {
       );
       if (end.result.reason === "points") {
         assert(end.players.every((p) => p.discardedCards.length === 4));
-        assert.equal(
-          end.noc,
-          end.transfers.filter((v) => ["eat", "chot"].includes(v.why)).length,
-        );
+        assert.equal(end.noc, 0);
       }
     } finally {
       g.stop();
@@ -223,13 +220,25 @@ test("Independent Phỏm and Sâm directories, private rooms, four seats, quick 
   assert.equal(peer.welcome.code, host.welcome.code);
   for (const slot of [2, 3]) {
     host.send({ type: "bot", slot });
-    if (slot === 2) peer.send({ type: "ready" });
-    host.send({ type: "start" });
-    if (slot === 2) assert.equal(host.error.reason, "teams");
   }
+  peer.send({ type: "ready" });
+  host.send({ type: "start" });
   const initial = host.phom.id;
+  peer.send({ type: "chat", text: "a".repeat(101) });
+  peer.send({ type: "chat", emoji: 9 });
+  peer.send({ type: "chat", text: "   " });
+  assert.equal(host.chat, undefined);
+  peer.send({ type: "chat", seat: 0, text: "😀".repeat(100) });
+  assert.deepEqual(host.chat, {
+    type: "chat",
+    seat: 1,
+    text: "😀".repeat(100),
+  });
+  host.send({ type: "chat", emoji: 0 });
+  assert.deepEqual(peer.chat, { type: "chat", seat: 0, emoji: 0 });
+  assert.equal(host.phom.id, initial);
   for (let i = 0; host.phom.phase !== "done"; i++) {
-    assert(i < 55);
+    assert(i < 100);
     t.mock.timers.tick(host.phom.remaining);
   }
   const winner = host.phom.result.winner;
@@ -338,29 +347,198 @@ test("Seeded full hands cover sending out, round-four liability and its opt-out"
     t.after(() => g.stop());
     g.start();
     for (let n = 0; !g.done; n++) {
-      assert(n < 55);
+      assert(n < 100);
       const s = g.snapshot(g.snapshot(0).turn);
       assert(submit(g, s.hint.action, s.hint.card));
     }
     return g.snapshot(0);
   }
-  const liability = replay(85, true);
+  const liability = replay(98, true);
   assert.deepEqual(liability.result, {
-    winner: 3,
+    winner: 0,
     reason: "gui",
     denReason: "chot",
-    denSeat: 2,
+    denSeat: 3,
   });
-  assert.equal(liability.players[3].hand.length, 0);
-  assert(liability.players[3].sent.length > 0);
+  assert.equal(liability.players[0].hand.length, 0);
+  assert(liability.players[0].sent.length > 0);
   assert.equal(liability.transfers.find((v) => v.why === "chot").multiple, 4);
   assert.equal(liability.transfers.at(-1).multiple, 15);
-  const normal = replay(85, false);
+  const normal = replay(98, false);
   assert.equal(normal.result.denSeat, null);
   assert.deepEqual(
     normal.transfers.slice(-3).map((v) => v.multiple),
     [5, 5, 5],
   );
-  assert.equal(replay(287, true).result.denReason, "three");
-  assert.equal(replay(279, true).result.reason, "tron");
+  assert.equal(replay(139, true).result.denReason, "three");
+  assert.equal(replay(10, true).result.reason, "tron");
+});
+
+test("Sparse two and three-player tables rotate on takes and use the whole stock before scoring", () => {
+  for (const occupied of [
+    [1, 3],
+    [0, 1, 3],
+    [0, 1, 2, 3],
+  ]) {
+    const count = occupied.length;
+    let rotated = 0,
+      scored = 0,
+      extra = 0;
+    for (let seed = 1; seed <= 180; seed++) {
+      let x = seed;
+      const seeded = (dealer, _, size) =>
+        deal(
+          dealer,
+          (m) => {
+            x = (Math.imul(x, 1664525) + 1013904223) >>> 0;
+            return x % m;
+          },
+          size,
+        );
+      const game = createPhom(
+        settings,
+        seats().map((p, i) => (occupied.includes(i) ? p : null)),
+        () => {},
+        null,
+        seeded,
+        { first: 3 },
+      );
+      try {
+        game.start();
+        const initial = game.snapshot(3);
+        assert.equal(initial.dealer, 3);
+        assert.equal(initial.noc, 51 - 9 * count);
+        for (let i = 0; !game.done; i++) {
+          assert(i < 150);
+          const s = game.snapshot(game.snapshot(3).turn);
+          const who = s.players.find((p) => p.i === s.turn);
+          assert(who);
+          assert(s.players.filter((p) => p.hand).length === 1);
+          if (who.isMom !== null && s.phase === "TURN_ACTION") extra++;
+          const before = s.players.map((p) =>
+            p.discardedCards.map((c) => c.id),
+          );
+          const taken = s.hint.action === "EAT";
+          assert(submit(game, s.hint.action, s.hint.card));
+          const after = game.snapshot(3);
+          assert.equal(after.noc, s.noc - Number(s.hint.action === "DRAW"));
+          if (taken && !game.done) {
+            rotated++;
+            assert.equal(
+              before[
+                s.players.findIndex((p) => p.i === s.last.sourcePlayerId)
+              ].pop(),
+              s.last.id,
+            );
+            before.unshift(before.pop());
+            assert.deepEqual(
+              after.players.map((p) => p.discardedCards.map((c) => c.id)),
+              before,
+            );
+          }
+        }
+        const result = game.snapshot(0);
+        if (result.result.reason === "points") {
+          scored++;
+          assert.equal(result.noc, 0);
+          assert(result.players.every((p) => p.isMom !== null));
+          const cards = result.players.flatMap((p) => [
+            ...p.hand,
+            ...p.phoms.flat(),
+            ...p.discardedCards.map((c) => c.id),
+          ]);
+          assert.equal(cards.length, 52);
+          assert.equal(new Set(cards).size, 52);
+        }
+        assert.equal(
+          result.players.reduce((n, p) => n + p.delta, 0),
+          0,
+        );
+      } finally {
+        game.stop();
+      }
+    }
+    assert(rotated && scored && extra);
+    const group = occupied.map((i) => ({ i, eatenCards: [] }));
+    assert.equal(
+      payouts(group, group[0], "tron", group[1].i, true).transfers[0].multiple,
+      (count - 1) * 10,
+    );
+  }
+});
+
+test("Manual meld choices are private, preserve taken cards, and allow laying in stages", (t) => {
+  const fixture = () => ({
+    hands: [cards(0, 4, 8, 24, 25, 26, 35, 38, 42, 45), [], [], []],
+    noc: cards(1, 2, 3),
+  });
+  const g = createPhom(
+    { ...settings, enableUKhan: false },
+    seats(),
+    () => {},
+    null,
+    fixture,
+    { first: 0 },
+  );
+  t.after(() => g.stop());
+  g.start();
+  function lay(cards) {
+    const s = g.snapshot(0);
+    return g.answer(0, { id: s.id, serial: s.serial, action: "MELD", cards });
+  }
+  assert.equal(g.snapshot(0).phase, "SHOWDOWN_MELD");
+  assert.equal(g.snapshot(1).meldChoices, undefined);
+  assert(!lay([0, 0, 0]));
+  assert(!lay([0, 4, 24]));
+  assert(!lay([0, 4, 51]));
+  assert(lay([4, 8, 0]));
+  assert.equal(g.snapshot(0).phase, "SHOWDOWN_MELD");
+  assert(!lay([0, 4, 8]));
+  assert(lay([26, 24, 25]));
+  const s = g.snapshot(0);
+  assert.equal(s.phase, "TURN_DISCARD");
+  assert.deepEqual(s.players[0].hand, [35, 38, 42, 45]);
+  assert.equal(s.players[0].phoms.length, 2);
+});
+
+test("A manual lay may not strand a taken card in the final round", (t) => {
+  const g = createPhom(
+    { ...settings, enableUKhan: false },
+    seats(),
+    () => {},
+    null,
+    () => ({
+      hands: [
+        cards(8, 13, 18, 23, 24, 29, 34, 39, 40, 45),
+        cards(0, 4, 5, 6, 19, 25, 30, 35, 41),
+        [],
+        [],
+      ],
+      noc: cards(1, 2, 3),
+    }),
+    { first: 0 },
+  );
+  t.after(() => g.stop());
+  g.start();
+  assert(submit(g, "MELD"));
+  assert(submit(g, "DISCARD", 8));
+  assert(submit(g, "EAT"));
+  const s = g.snapshot(1);
+  assert.equal(s.phase, "SHOWDOWN_MELD");
+  assert(
+    !g.answer(1, {
+      id: s.id,
+      serial: s.serial,
+      action: "MELD",
+      cards: [4, 5, 6],
+    }),
+  );
+  assert(
+    g.answer(1, {
+      id: s.id,
+      serial: s.serial,
+      action: "MELD",
+      cards: [0, 4, 8],
+    }),
+  );
 });
