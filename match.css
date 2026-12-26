@@ -231,7 +231,7 @@ dialog input[type="checkbox"] {
   display: none;
 }
 .shape6 .tableCenter:not(.decision) {
-  display: flex;
+  display: grid;
   gap: 1.5cqw;
   font-size: clamp(12px, 1.4cqw, 21px);
 }
@@ -544,7 +544,7 @@ dialog input[type="checkbox"] {
     top: calc(2% + 5em);
   }
   .clock {
-    top: calc(50% - 33vw - 3em);
+    top: max(calc(50% - 33vw - 3em), calc(2% + 10em));
     font-size: 12px;
   }
   .journal {
@@ -561,10 +561,6 @@ dialog input[type="checkbox"] {
   }
 }
 @media (max-width: 680px) and (max-aspect-ratio: 6/5) {
-  .world.playing {
-    --height: calc(100dvh - 90px);
-    min-height: 570px;
-  }
   .diceBox {
     font-size: 8cqw;
   }
@@ -1387,35 +1383,86 @@ dialog input[type="checkbox"] {
   flex-wrap: wrap;
   max-width: 36cqw;
 }
+/* Place turn actions opposite the controls, with a dedicated row on phones. */
 .turnExtras {
+  position: absolute;
   display: flex;
-  justify-content: center;
   gap: 0.4em;
-}
-.roll .choices:has(.turnExtras) {
-  flex-direction: column;
-  align-items: center;
+  left: 1.5%;
+  bottom: calc(3% + 5.5em);
+  font-size: 0.9em;
 }
 .turnExtras button {
-  margin-top: 0.14em;
+  min-height: 2.4em;
+  color: #0b412a;
+  background: #fff9e8;
+  box-shadow: 0 0.16em #215534;
 }
-@media (max-width: 760px) and (max-aspect-ratio: 9/10) {
+.compactLog,
+.shortRoll {
+  display: none;
+}
+@media (max-width: 1050px), (max-height: 560px), (max-aspect-ratio: 6/5) {
+  .journal {
+    display: none;
+  }
+  .compactLog {
+    display: block;
+  }
   .turnExtras {
-    position: absolute;
-    left: 50%;
-    top: calc(50% + 33vw + 3.8rem);
-    transform: translateX(-50%);
-    font-size: 14px;
-  }
-  .shape6 .roll .turnExtras button {
-    font-size: 0.9em;
-    padding: 0.48em 0.9em;
-  }
-  .shape6 .roll .choices .green {
     font-size: 12px;
   }
+  .turnExtras button {
+    padding: 0.34em 0.52em;
+  }
 }
-
+@media (max-aspect-ratio: 6/5) {
+  .turnExtras {
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(2% + 9em);
+    white-space: nowrap;
+    font-size: clamp(12px, 2.4vw, 16px);
+  }
+  .turnExtras button {
+    padding: 0.45em 0.75em;
+  }
+  .console .row {
+    bottom: calc(2% + 5.7em);
+    font-size: clamp(12px, 2.4vw, 16px);
+  }
+  .stage,
+  .stage.shape5,
+  .stage.shape6 {
+    max-width: calc((var(--height) - 300px) * 1.56);
+  }
+}
+@media (max-width: 609px) and (max-aspect-ratio: 6/5) {
+  .console .score {
+    font-size: min(12px, max(11px, 2.9vw));
+  }
+}
+@media (min-width: 610px) and (max-aspect-ratio: 6/5) {
+  .console .score {
+    width: 27vw;
+    font-size: clamp(11px, 1.72vw, 16px);
+  }
+  .world.playing .clock {
+    top: 3%;
+    font-size: 1.6vw;
+  }
+  .stage,
+  .stage.shape5,
+  .stage.shape6 {
+    max-width: min(94vw, calc((var(--height) - 22rem) * 1.56));
+  }
+}
+@media (min-aspect-ratio: 6/5) and (max-height: 540px) {
+  .turnExtras {
+    font-size: clamp(10px, 1.32vw, 13px);
+    bottom: calc(3% + 5em);
+  }
+}
 .roll #rollClock {
   display: inline;
   padding: 0.08em 0.26em;
@@ -1737,9 +1784,7 @@ dialog input[type="checkbox"] {
 }
 @media (max-width: 680px) and (orientation: portrait) {
   .console .row {
-    font-size: 12px;
     gap: 0.35em;
-    bottom: calc(2% + 5.4em);
   }
 }
 @media (max-height: 540px) and (orientation: landscape) {
@@ -1786,5 +1831,168 @@ dialog input[type="checkbox"] {
   .outcome .gavel {
     width: 2em;
     height: 2em;
+  }
+}
+
+/* The six-seat crossings now run on either side of the dice. */
+.shape6 .roll .green {
+  font-size: 1.5cqw;
+  padding: 0.46em 0.7em;
+}
+.shape6 .roll #rollClock {
+  display: block;
+  margin: 0.1em auto 0;
+}
+.shape6 .result {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 14cqw;
+  font-size: min(1.6cqw, 1em);
+  padding-inline: 0.45em;
+}
+@container (max-width: 730px) {
+  .shape6 .roll .fullRoll {
+    display: none;
+  }
+  .shape6 .roll .shortRoll {
+    display: inline;
+  }
+  .shape6 .roll .choices .green {
+    font-size: clamp(10px, 2.55cqw, 14px);
+    padding: 0.3em 0.38em;
+    min-width: 12.4cqw;
+  }
+  .shape6 .tableCenter .diceBox {
+    font-size: 4.25cqw;
+  }
+  .shape6 .result {
+    font-size: clamp(9px, 1.85cqw, 13px);
+  }
+}
+.cityFX {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 10;
+}
+.outcome.event {
+  border-color: #ffd564;
+  background: radial-gradient(ellipse at 50% 0%, #ffefbc, #fffcf1 65%);
+}
+.outcome.event .trophy {
+  width: 3.2em;
+  filter: drop-shadow(0 0.18em 0.12em #81300339);
+}
+.cell.blackout {
+  z-index: 1;
+}
+.cell.blackout div,
+.flat .cell.blackout {
+  color: #e1e7ff;
+  background: #10101c;
+}
+.cell.blackout div {
+  box-shadow: 0 0 0 0.1em #767998;
+}
+.cell .outageCount {
+  position: absolute;
+  left: 50%;
+  translate: -50%;
+  bottom: 60%;
+  z-index: 2;
+  white-space: nowrap;
+  line-height: 1.1;
+  padding: 0.16em 0.35em;
+  color: #ffe86e;
+  font-size: max(9px, 1.1em);
+  background: #121424;
+  border: 0.1em solid #ffd461;
+  border-radius: 1em;
+  box-shadow: 0 0.16em 0.3em #0007;
+}
+@keyframes tremor {
+  25% {
+    transform: translate(0.25cqw, -0.12cqw);
+  }
+  65% {
+    transform: translate(-0.22cqw, 0.14cqw);
+  }
+}
+.quakeShake {
+  animation: tremor 0.14s linear 10;
+}
+/* Keep both rows of game controls inside short phone viewports. */
+@media (max-width: 680px) {
+  body:has(.world.playing) header {
+    height: 88px;
+    padding-block: 5px;
+    gap: 4px;
+  }
+  body:has(.world.playing) .brand {
+    font-size: min(4.6vw, 17px);
+  }
+  body:has(.world.playing) header button:not(.brand) {
+    font-size: min(2.7vw, 12px);
+  }
+  .world.playing {
+    --height: calc(100dvh - 88px);
+    min-height: 0;
+  }
+}
+@media (max-width: 680px) and (min-aspect-ratio: 6/5) {
+  body:has(.world.playing) header {
+    flex-wrap: nowrap;
+    height: 48px;
+    min-height: 0;
+  }
+  body:has(.world.playing) header .brand {
+    width: auto;
+    font-size: 2.4vw;
+  }
+  body:has(.world.playing) header strong {
+    font-size: 2.3vw;
+  }
+  .world.playing {
+    --height: calc(100dvh - 48px);
+  }
+  .console .score {
+    font-size: 9px;
+    width: 21vw;
+  }
+  .landscape ~ .console .seat4,
+  .landscape ~ .console .seat5 {
+    top: calc(3% + 5.5em);
+  }
+  .console .row,
+  .turnExtras {
+    font-size: 10px;
+    bottom: calc(3% + 5em);
+  }
+  .console .row button {
+    padding: 0.24em;
+  }
+  .world.playing .clock {
+    font-size: 9px;
+  }
+}
+@media (max-width: 760px) and (min-aspect-ratio: 6/5) {
+  .stage.shape6 {
+    max-width: 68vw;
+  }
+  .console .row,
+  .turnExtras {
+    width: 19vw;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+  }
+  .console .row button,
+  .turnExtras button {
+    min-height: 26px;
+    flex: 1 1 auto;
+    white-space: nowrap;
   }
 }

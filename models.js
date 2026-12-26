@@ -57,7 +57,7 @@ if (
   }
   function base(g) {
     const group = new T.Group();
-    const corners = g.corners.map(projectLot);
+    const corners = g.corners.map(boardLot);
     const steps = boardShapes[count].cells - 1;
     const radius = Math.hypot(corners[0].x, corners[0].z);
     const halfAngle = Math.PI / count;
@@ -96,6 +96,8 @@ if (
       ["#87bd60", "#7eb779", "#787fb4", "#a6b872"][map],
     );
     const kit = new Kit();
+    const buildings = new Kit();
+    const blackouts = new Kit();
     // Alternating strips on the felt and a thin gold line around the inner lawn.
     const felt = [
       ["#90c765", "#96cc6c"],
@@ -103,7 +105,7 @@ if (
       ["#807cc0", "#8884c8"],
       ["#abc476", "#b5cd80"],
     ][map];
-    const crossing = g.tiles.filter((c) => c.path === 1).map(projectLot);
+    const crossing = g.tiles.filter((c) => c.path === 1).map(boardLot);
     const spacing = crossing.length ? crossing[0].x - crossing[1].x : 0;
     const dimensions = { width, radius, halfAngle, spacing };
     if (count >= 5) landscape(kit, map, count, width, crossing, spacing);
@@ -141,7 +143,8 @@ if (
       );
     }
     for (const c of g.tiles) {
-      const { x, z, angle } = projectLot(c);
+      const { x, z, angle } = boardLot(c);
+      const dark = c.off > g.round;
       const special = {
         chance: "#fbc968",
         start: "#a9ded6",
@@ -152,13 +155,15 @@ if (
         event: "#ffdf86",
         resort: "#b9ebd6",
       };
-      const top = c.owner
-        ? colors[c.owner.i]
-        : special[c.type] ||
-          new T.Color("#fff3d9").lerp(
-            new T.Color(groupColors[c.group]),
-            count > 4 ? 0.13 : 0.18,
-          );
+      const top = dark
+        ? "#111321"
+        : c.owner
+          ? colors[c.owner.i]
+          : special[c.type] ||
+            new T.Color("#fff3d9").lerp(
+              new T.Color(groupColors[c.group]),
+              count > 4 ? 0.13 : 0.18,
+            );
       if (count >= 5) polygonTile(group, c, { x, z, angle }, dimensions, top);
       else {
         kit.add(
@@ -201,24 +206,33 @@ if (
           -angle,
         );
       }
+      const view = projectLot(c);
       if (c.festival)
-        kit.bunting(
-          x,
-          z + width * (c.owner ? 0.18 : -0.27),
+        buildings.bunting(
+          view.x,
+          view.z + width * (c.owner ? 0.18 : -0.27),
           width,
           c.owner ? c.level : null,
-          -Math.sin(angle * 2) * 0.26,
+          -Math.sin(view.angle * 2) * 0.26,
         );
       if (c.owner) {
         const s = width * (count === 6 ? 0.092 : 0.103);
-        kit.plot(g.modelLot(c), x, z - width * 0.125, s, -0.55);
-        kit.matrix.identity();
+        const model = dark ? blackouts : buildings;
+        model.plot(g.modelLot(c), view.x, view.z - width * 0.125, s, -0.55);
+        model.matrix.identity();
       }
     }
     const lots = kit.build();
     lots.position.y = 0.52;
     group.add(lots);
-    return group;
+    group.rotation.y = -viewRotation();
+    const surface = new T.Group();
+    const houses = buildings.build(),
+      unlit = blackouts.build();
+    unlit.children.forEach((mesh) => mesh.material.color.set("#242439"));
+    houses.position.y = unlit.position.y = 0.52;
+    surface.add(group, houses, unlit);
+    return surface;
   }
   function clear() {
     cancelAnimationFrame(frame);
@@ -301,6 +315,7 @@ if (
           .map(
             (c) =>
               (c.owner ? c.owner.i + "-" + c.level : "") +
+              (c.off > g.round ? "D" : "") +
               (c.festival ? "F" : ""),
           )
           .join(",");

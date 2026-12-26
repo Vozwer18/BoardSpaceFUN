@@ -173,10 +173,7 @@ async function suite() {
       const beach = taxes.tiles.find((c) => c.type === "resort");
       taxes.acquire(owner, beach, 0);
       await applyCard(taxes, owner, "tax");
-      assert.equal(
-        owner.tax,
-        Math.ceil(((plot.price * 2 + beach.price) * 15) / 100),
-      );
+      assert.equal(owner.tax, Math.ceil((plot.price * 2 + beach.price) / 10));
       assert.equal(owner.cash, cash - owner.tax);
       await applyCard(taxes, owner, "refund");
       assert.equal(owner.cash, cash);
@@ -447,10 +444,10 @@ async function suite() {
   const cells = g.tiles.filter((c) => c.type === "city");
   g.acquire(a, cells[0], 0);
   a.shield = 1;
-  attack(g, cells[0], "quake");
+  await attack(g, cells[0], "quake");
   assert.equal(a.shield, 0);
   assert.equal(cells[0].owner, a);
-  attack(g, cells[0], "quake");
+  await attack(g, cells[0], "quake");
   assert.equal(cells[0].owner, null);
   g.acquire(
     a,
@@ -461,6 +458,7 @@ async function suite() {
   await g.property(a, cells[0]);
   assert.equal(a.cash, cash - cells[0].price / 2);
   assert.equal(a.earth, 2);
+  g.ask = async () => false; // Decline buyouts while testing rent tickets.
   b.free = 1;
   await g.property(b, cells[0]);
   assert.equal(b.cash, cash);
@@ -534,7 +532,7 @@ async function suite() {
   assert.equal(europe.rent(plots[1]), plots[1].price * 0.2);
   pickLevel = 1;
   await europe.property(p, plots[1]);
-  attack(europe, plots[1], "fire");
+  await attack(europe, plots[1], "fire");
   assert.equal(plots[1].level, 0);
   assert.equal(plots[1].owner, p);
   pickLevel = 0;
@@ -599,7 +597,7 @@ async function suite() {
   await magic.completeLap(mage);
   assert.equal(house.cursedBy, mage);
   assert.equal(magic.rent(house), 0);
-  await magic.property(mage, house);
+  await magic.property(mage, house, true);
   assert.equal(victim.cash, cash);
   await magic.completeLap(mage);
   assert.equal(magic.rent(house), house.price * 0.8);
@@ -894,7 +892,7 @@ async function suite() {
       g.acquire(p, b, 0);
       g.acquire(p, c, 0);
       const proceeds = a.price * 2 + b.price;
-      assert.equal(g.taxDue(p), Math.ceil((proceeds + c.price) * 0.15));
+      assert.equal(g.taxDue(p), Math.ceil((proceeds + c.price) / 10));
       g.ask = async (player, title, choices, bot, form) => {
         assert.equal(player, p);
         assert.equal(form.type, "sale");
@@ -1255,6 +1253,112 @@ async function suite() {
         assert.equal(game.predict(who, 1), fork.fork);
       }
     }
+  }
+  // A normal visit pays rent, then offers the whole building independently
+  // of the event, festival and group multipliers used to compute rent.
+  for (count of [4, 5, 6]) {
+    for (map of [0, 1, 2, 3]) {
+      resetSeats();
+      const m = (match = new Match()),
+        [buyer, seller] = m.players;
+      const city = m.lines[0][0];
+      m.acquire(seller, city, 0);
+      city.level = 2;
+      city.festival = true;
+      buyer.pos = city.i;
+      const price = Math.ceil((city.price * 2 * 18) / 10);
+      const fee = m.rent(city);
+      m.ask = async () => false;
+      await m.land(buyer);
+      assert.equal(buyer.cash, cash - fee);
+      assert.equal(city.owner, seller);
+      m.ask = async (p, title, opts) => {
+        assert.equal(p, buyer);
+        assert(title().includes(city.name()));
+        assert(opts[0][0]().includes(money(price)));
+        return opts[0][1];
+      };
+      city.guarded = true;
+      await m.land(buyer);
+      assert.equal(city.owner, seller);
+      assert(!city.guarded);
+      await m.land(buyer);
+      assert.equal(buyer.cash, cash - 3 * fee - price);
+      assert.equal(seller.cash, cash + 3 * fee + price);
+      assert.equal(city.owner, buyer);
+      assert.equal(city.level, 2);
+      assert.equal(m.taxDue(buyer), Math.ceil((city.price * 2) / 10));
+      const beach = m.tiles.find((c) => c.type === "resort");
+      m.acquire(seller, beach, 0);
+      m.ask = () => assert.fail("No buyout expected");
+      await m.property(buyer, beach);
+      assert.equal(beach.owner, seller);
+      const before = seller.cash;
+      seller.team = buyer.team;
+      await m.property(seller, city);
+      assert.equal(seller.cash, before);
+      assert.equal(city.owner, buyer);
+      assert.equal(m.stock.scam, count === 4 ? 2 : 3);
+      assert(adverse.has("scam"));
+      buyer.cash = 1001;
+      if (map === 1) {
+        await applyCard(m, buyer, "theft");
+        assert.equal(buyer.cash, 900);
+      }
+      const prior = buyer.cash;
+      await applyCard(m, buyer, "scam");
+      assert.equal(
+        buyer.cash,
+        prior - Math.ceil(((prior + city.price * 2) * 15) / 100),
+      );
+      assert(m.logs[0]().includes(cardNames.scam()));
+    }
+  }
+  {
+    count = 4;
+    map = 0;
+    resetSeats();
+    const m = (match = new Match()),
+      [p, q] = m.players;
+    const [a, b] = m.lines[0];
+    for (const c of [a, b]) {
+      m.acquire(q, c, 0);
+      c.level = 2;
+    }
+    const events = [];
+    m.paint = () => {
+      if (m.impact)
+        events.push([m.impact.kind, m.impact.tiles, a.level, b.level, a.off]);
+      if (m.bulletin?.kind === "event") {
+        assert(m.bulletin.title() === eventName());
+        const line = m.bulletin.lines[0]();
+        assert(
+          line.includes(q.name()) &&
+            line.includes(a.name()) &&
+            line.includes("+1×"),
+        );
+        events.push("event");
+      }
+    };
+    m.ask = async () => a;
+    await m.hostEvent(q);
+    await attack(m, [a, b], "fire");
+    assert.equal(a.level, 1);
+    assert.equal(b.level, 1);
+    await applyCard(m, p, "power");
+    assert.equal(a.off, 4);
+    for (m.round = 1; m.round <= 3; m.round++) assert.equal(m.rent(a), 0);
+    assert(m.rent(a) > 0);
+    await applyCard(m, p, "quake");
+    assert.equal(a.owner, null);
+    assert.equal(m.event, null);
+    assert.equal(m.impact, null);
+    assert.deepEqual(events, [
+      "event",
+      ["fire", [a.i, b.i], 2, 2, 0],
+      ["power", [a.i], 1, 1, 0],
+      ["quake", [a.i], 1, 1, 4],
+    ]);
   }
   // A cut-down table still follows seat order. The host is AFK.
   for (const [capacity, size] of [

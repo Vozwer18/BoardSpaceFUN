@@ -220,14 +220,17 @@ function shortCash(n) {
 }
 
 // The DOM controls and WebGL meshes use the same orthographic projection.
-const pitch = () => [0, 0, 0, 0, 0.56, 0.61, 0.65][count];
-const cameraCenter = () => (count === 5 ? -4.6 : 0);
+const pitch = () => [0, 0, 0, 0, 0.56, 0.61, 0.57][count];
+const cameraCenter = () => (count === 5 ? 4.6 : count === 6 ? -1 : 0);
+// Terrain and crossings are built in board coordinates. Rotate the whole
+// surface once, then place labels, buildings, pawns and effects in view space.
+const viewRotation = () => (count === 6 ? Math.PI / 2 : Math.PI);
 const projectDepth = (z) => (z - cameraCenter()) * pitch();
 function plotWidth() {
   const { radius, scale, cells } = boardShapes[count];
   return (2 * radius * scale * Math.sin(Math.PI / count)) / (cells - 1);
 }
-function projectLot(c) {
+function boardLot(c) {
   const rot = count === 4 ? Math.PI / 4 : 0;
   const dx = c.x - 50,
     dz = c.y - (count === 5 ? 54 : 50);
@@ -244,6 +247,12 @@ function projectLot(c) {
     z: k * (dx * Math.sin(rot) + dz * Math.cos(rot)),
     angle,
   };
+}
+function projectLot(c) {
+  const { x, z, angle } = boardLot(c);
+  return count === 6
+    ? { x: -z, z: x, angle: angle + viewRotation() }
+    : { x: -x, z: -z, angle: angle + viewRotation() };
 }
 const toScreen = (x, z) =>
   "left:" +
@@ -267,6 +276,10 @@ function rentDetails(c) {
   const g = match;
   const parts = [
     [t("Base rent", "Tiền thuê gốc"), money(g.baseRent(c))],
+    ...(c.owner
+      ? [[t("Buyout ×1.8", "Mua lại ×1,8"), money(buyoutPrice(c))]]
+      : []),
+    ...(c.off > g.round ? [[outageText(c, g), "⚡"]] : []),
     ...(c.festival ? [[t("Festival", "Lễ hội"), vi ? "+0,5" : "+0.5"]] : []),
     ...(g.monopolyGroup(c)
       ? [[t("Color monopoly", "Độc quyền nhóm màu"), "+1"]]
@@ -294,17 +307,17 @@ function junctionHint(p, c) {
       : (across ? acrossLabel : straightLabel)();
   return t("Lap ", "Vòng ") + (p.laps + 1) + " · " + choice;
 }
+function outageText(c, g) {
+  const n = c.off - g.round;
+  return t(
+    "Blackout · " + n + (n === 1 ? " round left" : " rounds left"),
+    "Mất điện · Còn " + n + " lượt chung",
+  );
+}
 function cell(g, c) {
   const { x, z, angle } = projectLot(c);
-  const flag = c.cursedBy
-    ? "☾"
-    : c.trap
-      ? "⚠"
-      : c.off > g.round
-        ? "⚡"
-        : c.fork != null
-          ? "⇄"
-          : "";
+  const dark = c.off > g.round;
+  const flag = c.cursedBy ? "☾" : c.trap ? "⚠" : c.fork != null ? "⇄" : "";
   const price = c.owner
     ? shortCash(g.rent(c))
     : c.price
@@ -317,6 +330,7 @@ function cell(g, c) {
     price ? priceLabel + " " + price : "",
     c.festival ? t("Festival", "Lễ hội") : "",
     c.guarded ? cardNames.shield() : "",
+    dark ? outageText(c, g) : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -347,6 +361,7 @@ function cell(g, c) {
     c.price && c.name().length >= 10 ? "longName" : "",
     c.owner ? "owned" : "",
     c.cursedBy ? "cursed" : "",
+    dark ? "blackout" : "",
     c.festival ? "festival" : "",
     flags,
     occupied ? "occupied" : "",
@@ -361,7 +376,6 @@ function cell(g, c) {
     c.i +
     ')" style="' +
     toScreen(x, z) +
-    (c.path ? "width:" + Math.abs(g.tiles[c.next].x - c.x) + "cqw;" : "") +
     "--tone:" +
     tone +
     ";--angle:" +
@@ -374,6 +388,9 @@ function cell(g, c) {
       : "") +
     (c.guarded
       ? '<svg class="lotShield" viewBox="0 0 32 36"><path d="M16 2 30 7Q30 28 16 34Q2 28 2 7Z" fill="#1255b1" stroke="#ffed96" stroke-width="3"/><path fill="#65dcff" d="M16 5 5 9Q5 24 16 30Z"/><path d="m9 16 5 5 9-10" stroke="white" fill="none" stroke-width="4"/></svg>'
+      : "") +
+    (dark
+      ? `<b class="outageCount" aria-label="${outageText(c, g)}">⚡ ${c.off - g.round}</b>`
       : "") +
     (flag ? '<i class="statusIcon">' + flag + "</i>" : "") +
     (compactIcon ? "<div>" + icon : "<span>" + icon + "</span><div>") +
@@ -567,7 +584,7 @@ function inspectTile(i) {
           "</p>"
         : "") +
       (c.type === "tax"
-        ? t("15% of your fixed assets", "15% giá trị bất động sản") +
+        ? t("10% of your fixed assets", "10% giá trị bất động sản") +
           " · " +
           money(match.taxDue(match.active))
         : "") +
@@ -682,7 +699,7 @@ function inspectPlayer(i) {
       money(match.fixedAssets(p)) +
       "<br>" +
       specials.tax() +
-      " (15%) · " +
+      " (10%) · " +
       money(match.taxDue(p)) +
       (match.wins.line
         ? "<br>" +
@@ -805,12 +822,16 @@ function help() {
           "Last player standing wins. On timeout, highest net worth wins. Sell assets to cover a shortfall. You go bankrupt only if you still cannot pay after selling everything.",
           "Người còn lại cuối cùng thắng. Hết giờ, người có tổng tài sản cao nhất thắng. Thiếu tiền thì bán tài sản để trả. Chỉ phá sản khi đã bán hết mà vẫn thiếu tiền.",
         ),
+        t(
+          "After rent, you can buy a rival city for 1.8 times the value of the land and buildings. The owner receives the payment. The building keeps its level. A shield blocks one attempt.",
+          "Sau khi tính tiền thuê, bạn có thể mua lại ô thành phố của đối thủ với giá gấp 1,8 lần tổng giá trị đất và nhà. Chủ cũ nhận tiền, công trình giữ nguyên cấp. Khiên chặn một lần mua lại.",
+        ),
         ...Object.keys(match.wins)
           .filter((k) => match.wins[k])
           .map((k) => "<b>" + winLabels[k]() + "</b> · " + winHints[k]()),
         t(
-          "Tax is 15% of the value of owned properties and buildings, excluding cash. Tax evasion sends you to detention and costs ",
-          "Thuế bằng 15% giá trị đất, công trình và các ô đã mua, không tính tiền mặt. Trốn thuế bị giam và phạt ",
+          "Tax is 10% of the value of owned properties and buildings, excluding cash. Tax evasion sends you to detention and costs ",
+          "Thuế bằng 10% giá trị đất, công trình và các ô đã mua, không tính tiền mặt. Trốn thuế bị giam và phạt ",
         ) +
           money(60) +
           ".",
@@ -1037,7 +1058,13 @@ Object.assign(Match.prototype, {
       : "";
     const buttons = q?.choices.map(([f, value], i) =>
       btn(
-        f() + (isRoll && i === 0 ? ' <span id="rollClock"></span>' : ""),
+        isRoll && i === 0
+          ? '<span class="fullRoll">' +
+              f() +
+              '</span><span class="shortRoll">' +
+              t("Roll", "Tung") +
+              '</span> <span id="rollClock"></span>'
+          : f(),
         "match.answer?.(" + i + ")",
         value === "customBid" ? "green manualBid" : i === 0 ? "green" : "",
       ),
@@ -1060,12 +1087,7 @@ Object.assign(Match.prototype, {
           : "") +
         (q.form ? financePanel(q) : "") +
         '<div class="choices">' +
-        (isRoll && buttons.length > 1
-          ? buttons[0] +
-            '<div class="turnExtras">' +
-            buttons.slice(1).join("") +
-            "</div>"
-          : buttons.join("")) +
+        (isRoll ? buttons[0] : buttons.join("")) +
         "</div>"
       : "<strong>" +
         p.name() +
@@ -1214,7 +1236,11 @@ Object.assign(Match.prototype, {
         "historyPanel()",
         "journal",
       ) +
+      (isRoll && buttons.length > 1
+        ? '<div class="turnExtras">' + buttons.slice(1).join("") + "</div>"
+        : "") +
       '<div class="row">' +
+      btn(t("Log", "Nhật ký"), "historyPanel()", "compactLog") +
       btn(t("Rules", "Luật chơi"), "help()") +
       btn(vi ? "EN" : "VI", "language(!vi)") +
       boardView.buttons() +
@@ -1224,6 +1250,7 @@ Object.assign(Match.prototype, {
       diceArt.draw($(".diceBox"), this.dice, 1);
     if (window.models) window.models.build(this);
     else this.drawTokens();
+    if (this.impact || this.bulletin?.kind === "event") boardEffects(this);
     this.tick();
   },
   finish(winner, reason = "time") {
@@ -1290,7 +1317,7 @@ Object.assign(Match.prototype, {
 });
 function resultNotice({ kind, title, lines }) {
   return `<div class="fortuneOverlay" role="status" aria-live="polite"><section class="fortuneCard outcome ${kind}">
-   ${kind === "auction" ? '<svg class="gavel" viewBox="0 0 48 48" aria-hidden="true"><path d="M7 41h21M9 36h17M17 19l20 17" stroke="#834315" stroke-width="6" stroke-linecap="round"/><g transform="rotate(40 18 17)" fill="#a35a20" stroke="#66350f" stroke-width="1.5"><rect x="9" y="5" width="18" height="24" rx="4"/><rect x="5" y="3" width="26" height="6" rx="2" fill="#f6b43f"/><rect x="5" y="25" width="26" height="6" rx="2" fill="#f6b43f"/></g></svg>' : chanceIcon}
+   ${kind === "event" ? '<svg class="trophy" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#804214" stroke-width="3" stroke-linejoin="round"><path d="M22 14H5q0 22 21 22m16-22h17q0 22-21 22" fill="none" stroke="#db8d0a" stroke-width="5"/><path fill="#ffb51c" d="M28 35h8v16l10 3v5H18v-5l10-3z"/><path fill="#ffdb4e" d="M15 8h34q-1 32-17 32T15 8Z"/></g><path fill="#fc8900" d="m32 12 3 7 8 1-6 6 1 8-6-4-6 4 1-8-6-6 8-1Z"/></svg>' : kind === "auction" ? '<svg class="gavel" viewBox="0 0 48 48" aria-hidden="true"><path d="M7 41h21M9 36h17M17 19l20 17" stroke="#834315" stroke-width="6" stroke-linecap="round"/><g transform="rotate(40 18 17)" fill="#a35a20" stroke="#66350f" stroke-width="1.5"><rect x="9" y="5" width="18" height="24" rx="4"/><rect x="5" y="3" width="26" height="6" rx="2" fill="#f6b43f"/><rect x="5" y="25" width="26" height="6" rx="2" fill="#f6b43f"/></g></svg>' : chanceIcon}
    <h3>${title()}</h3>
    ${lines.map((f) => "<p>" + f() + "</p>").join("")}
    </section></div>`;

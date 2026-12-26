@@ -53,6 +53,7 @@ const cardNames = {
   stimulus: L("Stimulus", "Kích cầu kinh tế"),
   visit: L("Visit the mausoleum in Hanoi", "Thăm Lăng Bác ở Hà Nội"),
   theft: L("Pickpocket", "Móc túi"),
+  scam: L("Scam", "Bị lừa đảo"),
   bus: L("Bus ride", "Xe đò"),
   sell: L("Sell to the bank", "Bán lại cho ngân hàng"),
   trap: L("Set a trap", "Bẫy phép thuật"),
@@ -87,7 +88,7 @@ const cardEffects = {
   ),
   birthday: () =>
     t("Each other player pays you ", "Mỗi người khác trả bạn ") + money(2),
-  tax: L("Pay 15% of property value", "Nộp 15% giá trị tài sản cố định"),
+  tax: L("Pay 10% of property value", "Nộp 10% giá trị tài sản cố định"),
   speed: () => "−" + money(10),
   crash: () => "−" + money(30),
   evasion: () =>
@@ -136,7 +137,8 @@ const cardEffects = {
     "Travel to Hanoi without resolving the lot",
     "Đến Hà Nội, bỏ qua hiệu ứng ô",
   ),
-  theft: L("Lose 10% of net worth", "Mất 10% tổng tài sản ròng"),
+  theft: L("Lose 10% of cash on hand", "Mất 10% tiền mặt hiện có"),
+  scam: L("Lose 15% of net worth", "Mất 15% tổng tài sản"),
   bus: () =>
     t("Move 1–3 spaces either way for ", "Tiến hoặc lùi 1–3 ô với giá ") +
     money(3),
@@ -180,7 +182,7 @@ const cardEffects = {
 const ticketText = (key) => () => cardNames[key]() + " · " + cardEffects[key]();
 function makeDeck() {
   const common =
-    "lottery refund free escape travel shield birthday tax speed crash evasion jail fire quake buy pay give half start world reroll back stimulus".split(
+    "lottery refund free escape travel shield birthday tax speed crash scam evasion jail fire quake buy pay give half start world reroll back stimulus".split(
       " ",
     );
   if (map < 2) common.push("power");
@@ -225,6 +227,7 @@ const copies = {
   stimulus: 2,
   visit: 2,
   theft: 2,
+  scam: 2,
   bus: 1,
   sell: 2,
   trap: 3,
@@ -251,13 +254,17 @@ const extraSix = {
   shield: 3,
 };
 const adverse = new Set(
-  "tax speed crash evasion jail pay give world back theft sell exam".split(" "),
+  "tax speed crash evasion jail pay give world back theft scam sell exam".split(
+    " ",
+  ),
 );
 function cardStock() {
   return Object.fromEntries(
     makeDeck().map((k) => [
       k,
-      copies[k] + (count === 6 ? extraSix[k] || 0 : 0),
+      copies[k] +
+        (k === "scam" && count >= 5 ? 1 : 0) +
+        (count === 6 ? extraSix[k] || 0 : 0),
     ]),
   );
 }
@@ -303,9 +310,25 @@ function availableCards(g, p) {
     (key) => g.stock[key] > 0 && possible[key] !== false,
   );
 }
-function attack(g, c, kind, blocked = new Set(), report = (f) => g.log(f)) {
+// Resolve shields first. Show the intact buildings to every seat before
+// changing any of them, including simultaneous hits from the Magic card.
+async function attack(g, targets, kind, report = (f) => g.log(f)) {
+  const blocked = new Set();
+  const lots = [targets]
+    .flat()
+    .filter((c) => c.owner && !g.blocked(c, blocked, report));
+  if (!lots.length) return;
+  g.impact = { kind, tiles: lots.map((c) => c.i) };
+  try {
+    g.paint();
+    await g.wait(1600, false);
+  } finally {
+    g.impact = null;
+  }
+  for (const lot of lots) damage(g, lot, kind, report);
+}
+function damage(g, c, kind, report) {
   const p = c.owner;
-  if (!p || g.blocked(c, blocked, report)) return;
   const before = assetValue(c);
   if (kind === "power") c.off = g.round + 3;
   else if (kind === "quake") g.clear(c);
@@ -399,7 +422,8 @@ async function resolveCard(g, p, key, report) {
     speed: -10,
     crash: -30,
 
-    theft: -Math.ceil(Math.max(0, g.worth(p)) / 10),
+    theft: -Math.ceil(Math.max(0, p.cash) / 10),
+    scam: -Math.ceil((Math.max(0, g.worth(p)) * 15) / 100),
   };
   if (key in deltas) {
     const delta = deltas[key];
@@ -467,7 +491,7 @@ async function resolveCard(g, p, key, report) {
           (key !== "fire" || c.level > 0) &&
           (key !== "power" || c.off <= g.round),
       );
-      if (c) attack(g, c, key, undefined, report);
+      if (c) await attack(g, c, key, report);
       break;
     }
     case "buy":
@@ -605,10 +629,7 @@ async function resolveCard(g, p, key, report) {
             (a.i === c.next || c.i === a.next),
         );
       const c = await target((c) => adjacent(c).length);
-      if (c) {
-        const blocked = new Set();
-        adjacent(c).forEach((a) => attack(g, a, "fire", blocked, report));
-      }
+      if (c) await attack(g, adjacent(c), "fire", report);
       break;
     }
     case "exam": {

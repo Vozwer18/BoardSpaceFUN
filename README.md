@@ -52,6 +52,10 @@ Sau khi đăng nhập, mở **Bạn bè**, nhập tên đăng nhập của bạn
 4. Khi có ít nhất hai bên đối đầu và tất cả khách đều **Sẵn sàng**, chủ phòng bấm **Bắt đầu**. Ghế trống có thể để nguyên. Khi ván đã bắt đầu, chỉ người có ghế mới có thể kết nối lại.
 5. Máy chủ quản lý xúc xắc, thời gian, lượt, thẻ cơ hội, giao dịch, đấu giá và kết quả. Mỗi người tự chọn VI hoặc EN. Quá 15 giây chưa tung xúc xắc, máy chơi thay. Mỗi lựa chọn trên thẻ Cơ hội có 15 giây riêng, kể cả khi máy đang chơi thay. Các lựa chọn khác có tối đa 30 giây, riêng thao tác trước khi tung dùng chung thời gian tung. Chạm vào màn hình để lấy lại quyền chơi.
 
+Ô Xuất phát nằm dưới cùng trên bàn 4, 5 và 6 người. Khi dừng ở thành phố của đối thủ, bạn trả tiền thuê trước rồi có thể chọn **Mua lại** với giá bằng 1,8 lần tổng giá trị đất và công trình. Chủ cũ nhận tiền bán, nhà giữ nguyên cấp. Khiên chặn một lần mua lại. Quyền này không áp dụng cho đồng đội, khu nghỉ dưỡng, nguyên tố hoặc chuyến Du lịch thế giới chỉ tính tiền thuê.
+
+Thuế bằng 10% giá trị tài sản cố định. Móc túi lấy 10% tiền mặt. Bị lừa đảo lấy 15% tổng tài sản như trên bảng thông tin người chơi, kể cả giá trị nhà đất sau khi trừ nợ. Bàn 4 người có 2 thẻ lừa đảo, bàn 5 và 6 người có 3 thẻ. Ô mất điện chuyển màu đen và hiển thị số lượt chung còn lại trước khi thu tiền thuê trở lại.
+
 Xác suất tung đôi là 23/300 (khoảng 7,67%). Nếu tổng điểm trùng một trong ba lần tung gần nhất của bạn hoặc của bàn, máy lấy lại kết quả một lần trong cùng loại đôi hoặc không đôi. Mũi tên đánh dấu ô đích sau khi tung. Nếu cần chọn nhánh, mũi tên xuất hiện khi đã xác định được đường đi.
 
 Máy chủ giữ ghế và phiên đăng nhập trong **30 phút kể từ thao tác cuối**. Đọc dữ liệu bạn bè, cập nhật bàn, tự kết nối lại và lượt do máy đánh thay không gia hạn phiên. Hết hạn, người chơi tự đăng xuất. Nếu chủ động rời phòng hoặc đăng xuất, người chơi mất quyền quay lại ghế ngay.

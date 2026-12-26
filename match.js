@@ -72,6 +72,7 @@ function levelName(level) {
 function assetValue(c) {
   return c.type === "city" ? c.price * (1 + c.level / 2) : c.price;
 }
+const buyoutPrice = (c) => Math.ceil((assetValue(c) * 18) / 10);
 const elements = [
   L("Earth", "Đất"),
   L("Wind", "Gió"),
@@ -375,7 +376,7 @@ class Match {
     return p.cash + (count === 6 ? this.fixedAssets(p) : 0);
   }
   taxDue(p) {
-    return Math.ceil((this.fixedAssets(p) * 15) / 100);
+    return Math.ceil(this.fixedAssets(p) / 10);
   }
   resorts(p) {
     return this.owned(p).filter((c) => c.type === "resort").length;
@@ -964,43 +965,95 @@ class Match {
             c.name() +
             t(" · Ally, no rent", " · Đồng đội, miễn thuê"),
         );
-      if (c.cursedBy)
-        return this.log(
-          () => c.name() + t(" · Cursed: no rent", " · Bị nguyền, miễn thuê"),
-        );
-      if (c.off > this.round)
-        return this.log(
-          () =>
-            c.name() +
-            " · " +
-            cardNames.power() +
-            t(" · No rent", " · Miễn thuê"),
-        );
-      if (p.free) {
-        p.free--;
-        return this.log(
-          () => p.name() + " · " + cardNames.free() + " · " + c.name(),
-        );
-      }
-      let fee = this.rent(c);
-      if (p.half) {
-        p.half--;
-        fee /= 2;
-        this.log(() => p.name() + " · " + cardNames.half() + " · " + c.name());
-      }
-      if (c.owner.fire && c.type === "city" && c.level > 0) {
-        c.owner.fire--;
-        fee *= 1.5;
-      }
-      fee = Math.ceil(fee);
-      const owner = c.owner;
-      await this.pay(
-        p,
-        fee,
-        () => t("Rent", "Tiền thuê") + " · " + c.name(),
-        owner,
+      await this.payRent(p, c);
+      if (!onlyRent && !p.out && c.type === "city") await this.buyout(p, c);
+    }
+  }
+  async payRent(p, c) {
+    if (c.cursedBy)
+      return this.log(
+        () => c.name() + t(" · Cursed: no rent", " · Bị nguyền, miễn thuê"),
+      );
+    if (c.off > this.round)
+      return this.log(
+        () =>
+          c.name() +
+          " · " +
+          cardNames.power() +
+          t(" · No rent", " · Miễn thuê"),
+      );
+    if (p.free) {
+      p.free--;
+      return this.log(
+        () => p.name() + " · " + cardNames.free() + " · " + c.name(),
       );
     }
+    let fee = this.rent(c);
+    if (p.half) {
+      p.half--;
+      fee /= 2;
+      this.log(() => p.name() + " · " + cardNames.half() + " · " + c.name());
+    }
+    if (c.owner.fire && c.type === "city" && c.level > 0) {
+      c.owner.fire--;
+      fee *= 1.5;
+    }
+    fee = Math.ceil(fee);
+    const owner = c.owner;
+    await this.pay(
+      p,
+      fee,
+      () => t("Rent", "Tiền thuê") + " · " + c.name(),
+      owner,
+    );
+  }
+  async buyout(p, c) {
+    const seller = c.owner;
+    const price = buyoutPrice(c);
+    if (!seller || allied(p, seller) || this.spendable(p) < price) return;
+    const title = () =>
+      c.name() +
+      " · " +
+      levelName(c.level) +
+      " · " +
+      seller.name() +
+      (c.guarded || seller.shield ? " · 🛡 " + cardNames.shield() : "");
+    const buy = await this.ask(
+      p,
+      title,
+      [
+        [
+          () =>
+            t("Buy out ×1.8 · ", "Mua lại ×1,8 · ") +
+            money(price) +
+            (price > p.cash ? t(" · Sell first", " · Cần bán") : ""),
+          true,
+        ],
+        [L("Pass", "Bỏ qua"), false],
+      ],
+      p.cash >= price + 300 && (this.monopolyGroup(c, p) || this.event === c)
+        ? 0
+        : 1,
+    );
+    if (buy !== true || c.owner !== seller || this.blocked(c)) return;
+    if (!(await this.raiseFunds(p, price, c.name, true)) || c.owner !== seller)
+      return;
+    this.changeCash(p, -price);
+    this.changeCash(seller, price);
+    this.transfer(c, p);
+    sfx.play("purchase");
+    this.log(
+      () =>
+        p.name() +
+        t(" bought out ", " mua lại ") +
+        c.name() +
+        " −" +
+        money(price) +
+        " → " +
+        seller.name() +
+        " +" +
+        money(price),
+    );
   }
   eventSites(p) {
     return this.owned(p).filter((c) => c.type === "city");
@@ -1032,17 +1085,15 @@ class Match {
     if (!cities.includes(site) || site.owner !== p) return;
     this.mult = bonus;
     this.event = site;
-    this.log(
-      () =>
-        p.name() +
-        " · " +
-        eventName() +
-        " · " +
-        site.name() +
-        " +" +
-        bonus +
-        "×",
-    );
+    const line = () =>
+      p.name() +
+      " · " +
+      site.name() +
+      t(" · Rent +", " · Tiền thuê +") +
+      bonus +
+      "×";
+    this.log(() => eventName() + " · " + line());
+    await this.announce("event", eventName, [line]);
   }
   // Trips replace the next roll, including a bonus turn earned by doubles.
   bookTrip(p, kind) {
@@ -1140,7 +1191,7 @@ class Match {
       case "tax": {
         const due = this.taxDue(p);
         p.tax = due;
-        await this.pay(p, due, () => specials.tax() + " 15%");
+        await this.pay(p, due, () => specials.tax() + " 10%");
 
         break;
       }

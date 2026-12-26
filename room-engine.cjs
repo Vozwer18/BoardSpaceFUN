@@ -137,6 +137,7 @@ function createMatch(settings, seats, emit, onError) {
       rollTime: g.rollTime,
       destination: g.destination ?? null,
       drawing: g.drawing || null,
+      impact: g.impact || null,
       card: label(g.card),
       bulletin: g.bulletin
         ? {

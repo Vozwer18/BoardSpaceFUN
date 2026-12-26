@@ -541,6 +541,7 @@ const online = (() => {
       "hasRolled",
       "rollTime",
       "drawing",
+      "impact",
       "destination",
       "mult",
       "stock",
