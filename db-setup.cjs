@@ -23,6 +23,7 @@ async function setup() {
         "003_sam_loc.sql",
         "004_phom.sql",
         "005_daily_login.sql",
+        "006_magic_prices.sql",
       ]) {
         await db.query(
           await readFile(path.join(__dirname, "database", file), "utf8"),

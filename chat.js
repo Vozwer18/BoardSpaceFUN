@@ -58,6 +58,13 @@ const tableChat = (() => {
   function sticker(i) {
     const game = current();
     const label = packs[game][i];
+    // The original City sheet already includes its captions. Sample each
+    // 300px square inside the screenshot margins, without resampling the asset.
+    if (game === "city") {
+      const x = (100 * (6 + 300 * (i % 3))) / (915 - 300);
+      const y = (100 * (13 + 300 * Math.floor(i / 3))) / (922 - 300);
+      return `<span class="reaction city" role="img" aria-label="${label}"><span style="background-position:${x}% ${y}%"></span></span>`;
+    }
     // Heart stickers are image-only. Keep the accessible name and pack index.
     const caption =
       label === "LOVE" || label === "LOVE LOVE" ? "" : `<b>${label}</b>`;

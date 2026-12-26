@@ -114,8 +114,12 @@ function createPhom(
     preview = null,
     meldChoices = [],
     event = { action: "DEALING", seat: dealer };
+  // Eating rotates the piles without advancing the count of public discards.
+  // The fourth slot follows the pile, not the number of turns a seat has played.
+  const finalDiscard = (p) => p.discardedCards.length === 3;
   function snapshot(i) {
     const reveal = !!result;
+    const viewer = bySeat(i);
     return {
       type: "phom",
       id,
@@ -124,6 +128,7 @@ function createPhom(
       serial,
       dealer,
       noc: noc.length,
+      finalRound: finalDiscard(bySeat(turn)),
       last,
       event,
       result,
@@ -137,10 +142,17 @@ function createPhom(
             hint,
             preview,
             meldChoices: phase === "SHOWDOWN_MELD" ? meldChoices : undefined,
-            drawn:
-              event.action === "DRAW" ? bySeat(i).hand.at(-1)?.id : undefined,
+            drawn: event.action === "DRAW" ? viewer.hand.at(-1)?.id : undefined,
           }
         : {}),
+      // Only the owner receives this suggestion, including between turns.
+      sortMelds:
+        !reveal && viewer
+          ? findBestPhoms(
+              viewer.hand,
+              viewer.eatenCards.filter((c) => viewer.hand.includes(c)),
+            )?.phoms.map((group) => ids(ordered(group)))
+          : undefined,
       players: players.map((p) => ({
         i: p.i,
         name: p.name,
@@ -234,11 +246,12 @@ function createPhom(
   }
   function discard(p, c) {
     p.hand = p.hand.filter((x) => x.id !== c.id);
-    last = { ...c, sourcePlayerId: p.i, chot: noc.length < count };
+    last = { ...c, sourcePlayerId: p.i, chot: finalDiscard(p) };
     p.discardedCards.push(last);
     event = { action: "DISCARD", seat: p.i, card: c.id };
     if (!p.hand.length) return finish(p, "gui");
-    if (!noc.length) return finish(rankPlayers(players)[0], "points");
+    if (players.every((q) => q.discardedCards.length === 4))
+      return finish(rankPlayers(players)[0], "points");
     turn = order[(order.indexOf(turn) + 1) % count];
     const eat = canEat(bySeat(turn), last);
     schedule("TURN_ACTION", eat ? ["DRAW", "EAT"] : ["DRAW"], {
@@ -258,11 +271,11 @@ function createPhom(
         p.discardedCards.push({
           ...win.remainingCards[0],
           sourcePlayerId: p.i,
-          chot: noc.length < count,
+          chot: finalDiscard(p),
         });
       return finish(p, win.reason);
     }
-    if (noc.length < count) {
+    if (finalDiscard(p)) {
       if (p.isMom !== null && !plans[0].phoms.length) return afterMeld(p);
       // Do not break a meld just to send its cards. Compare the legal layouts
       // by deadwood after sending and the last discard.

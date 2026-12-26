@@ -541,6 +541,7 @@ const online = (() => {
       "rolling",
       "hasRolled",
       "rollTime",
+      "wind",
       "drawing",
       "impact",
       "destination",
@@ -613,7 +614,7 @@ const online = (() => {
           amount:
             f?.type === "bid" ? Number(form.input) : (g.aid ?? g.loanAmount),
           lots:
-            f?.type === "sale"
+            f?.type === "sale" || f?.type === "element"
               ? Array.from(form.selected, (c) => c.i)
               : undefined,
         });

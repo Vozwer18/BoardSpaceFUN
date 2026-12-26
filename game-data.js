@@ -20,8 +20,11 @@ function playerStats(cash) {
     free: 0,
     half: 0,
     reroll: 0,
-    earth: 0,
-    fire: 0,
+    earth: [],
+    fire: [],
+    earthHits: 0,
+    fireHits: 0,
+    waterHits: 0,
     trail: [],
     junctions: {},
   };

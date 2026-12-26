@@ -78,19 +78,6 @@
   -webkit-text-stroke: 0.18em white;
   filter: drop-shadow(0 1px 1px #4b24442b);
 }
-.reaction.city b {
-  order: -1;
-  color: #ffdd95;
-  -webkit-text-stroke-color: #2c1922;
-}
-.reaction.city[aria-label="HEHE"] b {
-  color: #fabbef;
-}
-.reaction.city[aria-label="ĐEN VL!!"] b,
-.reaction.city[aria-label="MUỐN ĐI TÙ"] b {
-  color: #231621;
-  -webkit-text-stroke-color: white;
-}
 .reaction span {
   display: block;
   aspect-ratio: 1;
@@ -105,7 +92,26 @@
   background-image: url(assets/emo2.webp);
 }
 .reaction.city span {
-  background-image: url(assets/emo3.webp);
+  background-image: url(assets/emo3.png);
+  background-size: 305% 307.33333%;
+  margin: 0;
+}
+/* Hide only the LOVE lettering above the ears. Keep both hearts and whiskers. */
+.reaction.city[aria-label="LOVE"] {
+  background: linear-gradient(110deg, #e9efeb, #f3efea);
+  border-radius: 10px;
+}
+.reaction.city[aria-label="LOVE"] span {
+  clip-path: polygon(
+    0 0,
+    31% 0,
+    33% 21%,
+    65% 21%,
+    68% 0,
+    100% 0,
+    100% 100%,
+    0 100%
+  );
 }
 .chatBubble {
   pointer-events: none;

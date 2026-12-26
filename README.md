@@ -22,12 +22,20 @@ Trong cả ba game, bấm bong bóng để gửi tối đa 100 ký tự hoặc m
 
 Chạy [005_daily_login.sql](database/005_daily_login.sql) một lần trên cơ sở dữ liệu hiện có trước khi triển khai. Mỗi tài khoản được cộng 5.000 xu khi đăng nhập bằng mật khẩu lần đầu trong ngày theo giờ Việt Nam. Khoản này tách riêng với số dư khởi tạo 5.000 xu. Khách và phiên tự khôi phục không được thưởng.
 
+## Nguyên tố trên bản đồ Phép thuật
+
+Mỗi ô nguyên tố có giá 1.250 GEM. Đất giảm 0,5 hệ số thuê tại tối đa ba thành phố đối thủ. Lửa tăng 0,5 tại tối đa hai thành phố của bạn. Hai hiệu ứng cộng dồn với lễ hội, độc quyền và sự kiện. Mỗi hai lần trở lại ô tương ứng, bạn có thể chọn lại. Gió cho chọn −1, 0 hoặc +1 bước trước khi tung. Khiên Nước hồi sau hai lần trở lại ô Nước kể từ khi mất khiên. Bán nguyên tố sẽ mất hiệu ứng. Mua lại sẽ kích hoạt lại từ đầu.
+
+## Xếp bài
+
+Bấm **Xếp bài** để đổi giữa thứ tự tăng dần và cách xếp theo nhóm. Sâm lốc ưu tiên sảnh, bộ ba và tứ quý, sau đó đến đôi và bài lẻ. Phỏm xếp các phỏm hợp lệ trước, tiếp theo là cạ rồi đến bài rác. Kiểu xếp của mỗi trò được giữ riêng trong trang đang mở. Thao tác này giữ các lá đang chọn và chỉ thay đổi thứ tự hiển thị trên máy của bạn.
+
 ## Phỏm
 
 Chọn **Trò chơi bài → Phỏm** để tạo bàn riêng hoặc vào bàn công khai. Chọn bàn 2, 3 hoặc 4 ghế. Có thể bắt đầu khi có ít nhất hai người, kể cả máy. Bàn chơi thử dùng được cho khách. Bàn tính xu dùng ví tài khoản, cược cơ bản 10–50.000 xu, số dư tối thiểu ×20 như Sâm lốc. Trước khi chơi tính xu, chạy [004_phom.sql](database/004_phom.sql) trên máy chủ có ví chung.
 
 - Người thắng ván trước đi đầu. Nếu chưa có người thắng, máy chọn ngẫu nhiên. Ván đi ngược chiều kim đồng hồ, mỗi thao tác có 15 giây, máy đi thay khi hết giờ.
-- Ăn hoặc bốc nọc rồi chọn một lá để đánh. Bài ăn và phỏm đã hạ dùng chung một vị trí. Lá ăn nằm ngang, khi hạ chuyển vào bộ và giữ viền xanh. Chồng nọc chỉ hiện số lá còn lại. Máy chủ chặn việc đánh lá đã ăn hoặc phá phỏm bắt buộc. Có thể xếp A–2–3 và Q–K–A. Khi ăn, các chồng bài đánh xoay một ghế. Bàn 2, 3 và 4 người có lần lượt 33, 24 và 15 lá nọc. Nếu không ai Ù, chỉ tính điểm sau khi bốc hết nọc và đánh lá cuối. Khi nọc còn ít lá hơn số người chơi, chọn các lá rồi bấm **Hạ phỏm** hoặc dùng **Hạ tự động**, bấm **Gửi** để gửi các lá phù hợp rồi đánh lá cuối.
+- Ăn hoặc bốc nọc rồi chọn một lá để đánh. Bài ăn và phỏm đã hạ dùng chung một vị trí. Lá ăn nằm ngang, khi hạ chuyển vào bộ và giữ viền xanh. Chồng nọc chỉ hiện số lá còn lại. Máy chủ chặn việc đánh lá đã ăn hoặc phá phỏm bắt buộc. Có thể xếp A–2–3 và Q–K–A. Khi ăn, các chồng bài đánh xoay một ghế. Bàn 2, 3 và 4 người có lần lượt 33, 24 và 15 lá nọc. Nếu không ai Ù, tính điểm khi mỗi người có 4 lá đã đánh trước mặt sau khi xoay. Lúc đó nọc còn lần lượt 26, 13 và 0 lá. Trước khi đánh lá thứ tư, chọn các lá rồi bấm **Hạ phỏm** hoặc dùng **Hạ tự động**, bấm **Gửi** để gửi các lá phù hợp rồi đánh lá cuối. Nếu đã hạ nhưng sau khi xoay còn 3 lá trước mặt, bạn vẫn được đánh tiếp khi đến lượt.
 - Tiền ăn thường lần lượt ×1, ×2, ×3. Ăn chốt ×4. Khi không ai Ù, nhì, ba, tư trả ×1, ×2, ×3. Móm trả ×5 thay tiền thứ hạng. Bằng điểm hay cùng móm thì hạ trước xếp trên.
 - Ù thường, Ù khan và Ù gửi thu ×5 mỗi nhà, Ù tròn ×10. Chủ bàn có thể tắt Ù khan hoặc đền chốt. Người cho ăn ba cây phải đền thay cả bàn. Nếu không có trường hợp này và bật đền chốt, người bị ăn chốt gần nhất đền thay. Các khoản ăn cây tính riêng, tổng số xu trả giới hạn ở số dư đầu ván và chia theo tỷ lệ.
 

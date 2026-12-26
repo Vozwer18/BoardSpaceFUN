@@ -27,8 +27,8 @@ const phomView = (() => {
             "Phỏm gồm 3–4 lá cùng số, hoặc ít nhất 3 lá liên tiếp cùng chất. Có A–2–3 và Q–K–A, không có K–A–2. Mỗi lá ăn phải luôn nằm trong phỏm, mỗi lá chỉ thuộc một phỏm.",
           ),
           t(
-            "Take a discard for 1×, 2×, then 3×. A final discard costs 4×. Taking rotates discard piles one seat. When fewer stock cards remain than players, select melds or use Auto, then send cards. Taken cards keep their blue border in the meld. Unless someone wins by Ù, score after the final draw and discard.",
-            "Ăn cây thường lần lượt ×1, ×2, ×3. Ăn cây chốt tính ×4. Khi ăn, các chồng bài đánh xoay một ghế. Khi nọc còn ít lá hơn số người, chọn bài để hạ hoặc bấm Hạ tự động rồi gửi bài. Lá ăn giữ viền xanh trong bộ đã hạ. Nếu không ai Ù, tính điểm sau khi bốc hết nọc và đánh lá cuối.",
+            "Take a discard for 1×, 2×, then 3×. A final discard costs 4×. Taking rotates discard piles one seat. Before your fourth visible discard, select melds or use Auto, then send cards. If a rotation leaves three discards after you have laid your melds, play again on your turn. Taken cards keep their blue border in the meld. Unless someone wins by Ù, score once every seat shows four discards.",
+            "Ăn cây thường lần lượt ×1, ×2, ×3. Ăn cây chốt tính ×4. Khi ăn, các chồng bài đánh xoay một ghế. Khi trước mặt có 3 lá đã đánh, chọn bài để hạ hoặc bấm Hạ tự động rồi gửi bài. Đã hạ mà sau khi xoay chỉ còn 3 lá trước mặt thì vẫn được đánh tiếp khi đến lượt. Lá ăn giữ viền xanh trong bộ đã hạ. Nếu không ai Ù, tính điểm khi mỗi người có 4 lá đã đánh trước mặt.",
           ),
           t(
             "Lowest deadwood wins. A is 1, J/Q/K are 11/12/13. Earlier melds break ties. No meld ranks last, in play order. Second to fourth pay 1×, 2×, 3×. No meld pays 5× instead.",
@@ -213,7 +213,7 @@ const phomView = (() => {
     }
     return "";
   }
-  function render(data, room, top, name, report) {
+  function render(data, room, top, name, report, sortButton = "", orderHand) {
     const changed = data.id !== game?.id || data.serial !== game?.serial;
     const rotate =
       changed &&
@@ -328,14 +328,16 @@ const phomView = (() => {
        ${data.players.map(seat).join("")}
        <div class="phMiddle">
         <button class="phStock" aria-label="${t("Draw", "Bốc bài")}" onclick="phomView.play('DRAW')" ${draw ? "" : "disabled"}><b>${data.noc}</b></button>
-        <div class="phTimer"><strong id="samTime"></strong><span>${data.noc < data.players.length ? t("Final round", "Vòng chốt") : ""}</span></div>
+        <div class="phTimer"><strong id="samTime"></strong><span>${data.finalRound ? t("Final round", "Vòng chốt") : ""}</span></div>
         <div class="phEvent">${name(ev.seat)} ${verb} ${ev.card != null ? label(ev.card) : ""}</div>
        </div>
        <div class="phPrompt">${prompt}</div>
+       ${sortButton}
        <div class="samHand">${(me?.hand || []).map((id) => card(id, `data-card="${id}" onclick="phomView.select(${id})" aria-pressed="${selected === id}" ${data.legal?.includes(id) || data.meldChoices?.length ? "" : "disabled"} ${eaten.has(id) ? "data-eaten" : data.drawn === id ? "data-new" : ""}`)).join("")}</div>
        ${report ? "" : '<div class="samActions">' + actions(data, self, name) + "</div>"}
       </section>` +
       (report ? '<div class="handSummary">' + report + "</div>" : "");
+    orderHand?.();
     if ($("#phLay")) updateLay();
     if (rotate && animate) {
       main.querySelectorAll("[data-drop]").forEach((el) => {

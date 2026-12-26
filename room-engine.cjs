@@ -107,6 +107,7 @@ function createMatch(settings, seats, emit, onError) {
             lots: f.lots.map((c) => c.i),
             selected: Array.from(f.selected, (c) => c.i),
             due: f.due,
+            limit: f.limit,
           };
     return {
       serial: q.serial,
@@ -132,6 +133,7 @@ function createMatch(settings, seats, emit, onError) {
       remaining: Math.max(0, g.end - now),
       deadline: q ? Math.max(0, q.until - now) : null,
       dice: g.dice,
+      wind: g.wind || 0,
       rolling: !!g.rolling,
       hasRolled: g.hasRolled,
       rollTime: g.rollTime,
@@ -249,6 +251,13 @@ function createMatch(settings, seats, emit, onError) {
     }
     const value = q.choices[index][1],
       f = q.form;
+    if (f?.type === "element" && value === "apply") {
+      const ids = action.lots;
+      if (!Array.isArray(ids) || ids.length !== f.limit) return false;
+      const lots = f.lots.filter((c) => ids.includes(c.i));
+      if (lots.length !== f.limit) return false;
+      f.selected = new Set(lots);
+    }
     if (f?.type === "sale" && value !== "cancel") {
       const ids = action.lots;
       if (!Array.isArray(ids) || !ids.length || ids.length > f.lots.length)

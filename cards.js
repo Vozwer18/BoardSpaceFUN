@@ -1,17 +1,20 @@
 const stoneText = [
   L(
-    "Earth · 50% off your next 3 city purchases",
-    "Đất · Giảm 50% giá 3 ô đất tiếp theo",
+    "Earth · Choose 3 rival cities for −0.5× rent. Retarget every 2 return visits.",
+    "Đất · Chọn 3 thành phố đối thủ để giảm 0,5 hệ số thuê. Chọn lại sau mỗi 2 lần trở về ô Đất.",
   ),
   L(
-    "Wind · Optional extra step on each roll",
-    "Gió · Mỗi lần tung, có thể đi thêm 1 ô",
+    "Wind · Choose −1, 0 or +1 step before rolling. Doubles use the dice.",
+    "Gió · Chọn −1, giữ nguyên hoặc +1 bước trước khi tung. Đôi tính theo xúc xắc.",
   ),
   L(
-    "Fire · Collect 1.5× house rent 3 times",
-    "Lửa · Thu tiền thuê nhà ×1,5 trong 3 lần",
+    "Fire · Choose 2 of your cities for +0.5× rent. Retarget every 2 return visits.",
+    "Lửa · Chọn 2 thành phố của bạn để tăng 0,5 hệ số thuê. Chọn lại sau mỗi 2 lần trở về ô Lửa.",
   ),
-  L("Water · Shield all property once", "Nước · Bảo vệ toàn bộ tài sản 1 lần"),
+  L(
+    "Water · Shield all properties once. Visit twice after use to recharge.",
+    "Nước · Bảo vệ toàn bộ tài sản một lần. Khi hết khiên, trở về ô Nước 2 lần để hồi khiên.",
+  ),
   L("Metal · Extra 250 GEM each lap", "Kim · Thưởng thêm 250 GEM mỗi vòng"),
   L(
     "Dark · Every two laps, block rent on one enemy house until your next lap",
@@ -105,14 +108,14 @@ const cardEffects = {
     "Chọn một thành phố của đối thủ để xóa quyền sở hữu và công trình",
   ),
   buy: L(
-    "Choose a rival property to buy at land price",
-    "Chọn ô đối thủ để mua lại theo giá đất",
+    "Choose a rival city to buy at land price",
+    "Chọn thành phố đối thủ để mua lại theo giá đất",
   ),
   pay: () =>
     t("Choose a rival to receive ", "Chọn đối thủ để trả ") + money(10),
   give: L(
-    "Choose your property and the rival who receives it",
-    "Chọn ô của bạn rồi chọn đối thủ nhận ô",
+    "Choose your city and the rival who receives it",
+    "Chọn thành phố của bạn rồi chọn đối thủ nhận ô",
   ),
   power: L(
     "Choose a rival city to block rent for 3 rounds",
@@ -171,7 +174,7 @@ const cardEffects = {
     t("Each other player pays the host ", "Mỗi người khác trả chủ ô sự kiện ") +
     money(5),
   sale: L(
-    "Choose a rival property to buy at half land price",
+    "Choose a rival city to buy at half land price",
     "Chọn ô đối thủ để mua với nửa giá đất",
   ),
   cross: L(
@@ -286,7 +289,7 @@ function availableCards(g, p) {
   const enemy = (c) => c.owner && !allied(c.owner, p);
   const city = (c) => c.type === "city" && enemy(c);
   const house = (c) => city(c) && c.level > 0;
-  const owns = g.owned(p).length > 0;
+  const owns = g.owned(p).some((c) => c.type === "city");
   const funds = g.spendable(p);
   const possible = {
     shield: g.owned(p).some((c) => !c.guarded),
@@ -298,8 +301,8 @@ function availableCards(g, p) {
     magic: g.tiles.some(house),
     quake: g.tiles.some(city),
     power: g.tiles.some((c) => city(c) && c.off <= g.round),
-    buy: g.tiles.some((c) => enemy(c) && funds >= c.price),
-    sale: g.tiles.some((c) => enemy(c) && funds >= c.price / 2),
+    buy: g.tiles.some((c) => city(c) && funds >= c.price),
+    sale: g.tiles.some((c) => city(c) && funds >= c.price / 2),
     give: owns,
     sell: owns,
     remove: owns,
@@ -316,7 +319,9 @@ async function attack(g, targets, kind, report = (f) => g.log(f)) {
   const blocked = new Set();
   const lots = [targets]
     .flat()
-    .filter((c) => c.owner && !g.blocked(c, blocked, report));
+    .filter(
+      (c) => c.type === "city" && c.owner && !g.blocked(c, blocked, report),
+    );
   if (!lots.length) return;
   g.impact = { kind, tiles: lots.map((c) => c.i) };
   try {
@@ -328,6 +333,7 @@ async function attack(g, targets, kind, report = (f) => g.log(f)) {
   for (const lot of lots) damage(g, lot, kind, report);
 }
 function damage(g, c, kind, report) {
+  if (c.type !== "city") return;
   const p = c.owner;
   const before = assetValue(c);
   if (kind === "power") c.off = g.round + 3;
@@ -498,7 +504,9 @@ async function resolveCard(g, p, key, report) {
     case "sale": {
       const factor = key === "sale" ? 0.5 : 1;
       const funds = g.spendable(p);
-      const c = await target((c) => enemy(c) && funds >= c.price * factor);
+      const c = await target(
+        (c) => c.type === "city" && enemy(c) && funds >= c.price * factor,
+      );
       if (!c) break;
       if (g.blocked(c, undefined, report)) break;
       const price = c.price * factor;
@@ -532,7 +540,7 @@ async function resolveCard(g, p, key, report) {
       break;
     }
     case "give": {
-      const c = await target((c) => c.owner === p);
+      const c = await target((c) => c.type === "city" && c.owner === p);
       if (c) {
         const q = await opponent();
         if (q) {
@@ -590,7 +598,7 @@ async function resolveCard(g, p, key, report) {
     }
     case "sell":
     case "remove": {
-      const c = await target((c) => c.owner === p);
+      const c = await target((c) => c.type === "city" && c.owner === p);
       if (c) {
         credit(assetValue(c) * (key === "remove" ? 3 : 1), c);
         sfx.play("purchase");

@@ -788,10 +788,6 @@
   }
 }
 
-.samHand .playingCard:not(:last-child) span:last-child,
-.samPile .playingCard:not(:last-child) span:last-child {
-  visibility: hidden;
-}
 @media (min-width: 901px) {
   article .grid:has(.tile:nth-child(5)) {
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -861,21 +857,6 @@ button.seatProfile {
   margin-top: calc(var(--cw) * 0.72);
   padding-left: calc(var(--cw) * 0.9);
   filter: grayscale(1) brightness(0.62);
-}
-.samStack .past .playingCard span:last-child {
-  visibility: visible;
-  transform: none;
-  top: auto;
-  bottom: 5%;
-  left: 6%;
-  right: auto;
-  line-height: 1;
-}
-.samStack .past .playingCard span:last-child br {
-  display: none;
-}
-.samStack .past .playingCard em {
-  display: none;
 }
 .samStack .samPile {
   --cw: min(6vw, 8vh, 4.5rem);

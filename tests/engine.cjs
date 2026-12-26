@@ -186,8 +186,8 @@ async function suite() {
         resorts.length,
         count === 6 ? 8 : count === 5 && map !== 2 ? 4 : count,
       );
+      assert(resorts.every((c) => c.price === 250));
       if (map !== 2) {
-        assert(resorts.every((c) => c.price === 250));
         const [a, b] = demo.players;
         const beaches = demo.tiles.filter((c) => c.type === "resort");
         for (const [i, c] of beaches.entries()) {
@@ -454,10 +454,10 @@ async function suite() {
     g.tiles.find((c) => c.type === "resort" && c.stone === 0),
     0,
   );
-  assert.equal(a.earth, 3);
+  assert.deepEqual(a.earth, []);
   await g.property(a, cells[0]);
-  assert.equal(a.cash, cash - cells[0].price / 2);
-  assert.equal(a.earth, 2);
+  assert.equal(a.cash, cash - cells[0].price);
+  assert.deepEqual(a.earth, []);
   g.ask = async () => false; // Decline buyouts while testing rent tickets.
   b.free = 1;
   await g.property(b, cells[0]);
@@ -624,7 +624,7 @@ async function suite() {
   const beforeRent = victim.cash;
   await magic.property(victim, stones[1]);
   assert.equal(victim.cash, beforeRent - 75);
-  assert.equal(mage.fire, 3);
+  assert.deepEqual(mage.fire, []);
   count = 4;
   resetSeats();
 
@@ -1391,6 +1391,97 @@ async function suite() {
     );
     assert(g.done);
     assert(g.players.every((p) => p.cash >= 0 && Number.isFinite(p.cash)));
+  }
+  // Element powers, targeted rent and recharging are tied to ownership.
+  map = 2;
+  count = 4;
+  teamSize = 1;
+  resetSeats();
+  {
+    const g = (match = new Match());
+    g.turn = 0;
+    const [a, b] = g.players;
+    const [earth, wind, fire, water] = g.tiles
+      .filter((c) => c.type === "resort")
+      .sort((c, d) => c.stone - d.stone);
+    const cities = g.tiles.filter((c) => c.type === "city").slice(0, 4);
+    cities.forEach((c) => g.acquire(b, c, 0));
+    g.event = cities[0];
+    g.mult = 2;
+    cities[0].festival = true;
+    assert.equal(g.rentFactor(cities[0]), 4.5);
+    g.acquire(a, earth, 0);
+    g.acquire(b, fire, 0);
+    g.acquire(a, water, 0);
+    let picks = 0;
+    g.ask = async (p, title, opts, bot, form) => {
+      assert.equal(form.type, "element");
+      assert.equal(form.limit, p === a ? 3 : 2);
+      assert(form.lots.every((c) => c.owner === b && c.type === "city"));
+      const begin = picks++ < 2 ? 0 : 1;
+      form.selected = new Set(form.lots.slice(begin, begin + form.limit));
+      return "apply";
+    };
+    await g.chooseSites(a, 0);
+    assert.equal(g.rentFactor(cities[0]), 4);
+    await g.chooseSites(b, 2);
+    assert.equal(g.rentFactor(cities[0]), 4.5);
+    for (let i = 0; i < 2; i++) {
+      await g.property(a, earth);
+      await g.property(b, fire);
+      assert.equal(picks, i ? 4 : 2);
+    }
+    assert.deepEqual(
+      a.earth,
+      cities.slice(1).map((c) => c.i),
+    );
+    assert.deepEqual(
+      b.fire,
+      cities.slice(1, 3).map((c) => c.i),
+    );
+    g.clear(earth);
+    assert.equal(g.rentFactor(cities[1]), cities[1].festival ? 3 : 2.5);
+    assert.deepEqual(a.earth, []);
+    g.acquire(a, earth, 0);
+    await g.chooseSites(a, 0);
+    assert.equal(picks, 5);
+    g.transfer(cities[1], a);
+    assert(!b.fire.includes(cities[1].i) && !a.earth.includes(cities[1].i));
+    assert(g.blocked(cities[1]));
+    await g.property(a, water);
+    assert.equal(a.shield, 0);
+    await g.property(a, water);
+    assert.equal(a.shield, 1);
+    await attack(g, water, "quake");
+    await g.buyout(b, water);
+    assert.equal(water.owner, a);
+    assert.equal(a.shield, 1);
+    g.clear(water);
+    assert.equal(a.shield, 0);
+    g.clear(earth);
+    g.acquire(a, wind, 0);
+    a.bot = false;
+    a.afk = false;
+    let rolled = false;
+    g.ask = async (p, title, choices) => {
+      assert(!rolled);
+      assert.deepEqual(
+        choices.map((c) => c[1]),
+        ["roll", "windDown", "windUp"],
+      );
+      return "windDown";
+    };
+    g.toss = async (size, doubles, offset) => {
+      assert.equal(offset, -1);
+      rolled = true;
+      g.dice = [2, 3];
+      return 5 + offset;
+    };
+    g.land = async () => {};
+    await g.takeTurn(a);
+    assert.equal(a.pos, 4);
+    g.clear(wind);
+    assert.equal(g.rollOptions(a).length, 1);
   }
   console.log(num, "card scenarios and 100 simulated matches passed");
 }

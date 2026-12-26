@@ -226,13 +226,9 @@ function layout() {
     const price =
       type === "city"
         ? 200 + 10 * Math.round(50 * distance + 110 * distance ** 2)
-        : type !== "resort"
-          ? 0
-          : map === 2
-            ? 220 +
-              20 * Math.round(progress) +
-              60 * Math.floor(progress / steps)
-            : beachPrice;
+        : type === "resort"
+          ? beachPrice
+          : 0;
     cells.push({
       i,
       ...stop,
@@ -460,6 +456,12 @@ class Match {
         let result = choices[i][1];
         if (form?.type === "sale" && result !== "cancel" && !form.selected.size)
           return;
+        if (
+          form?.type === "element" &&
+          result === "apply" &&
+          form.selected.size !== form.limit
+        )
+          return;
         if (result === "customBid") {
           result = Number(form.input);
           if (
@@ -530,7 +532,25 @@ class Match {
   get speed() {
     return db.fast === "yes" && automated(this.active);
   }
-  async toss(size = 2, doubles = 0) {
+  rollOptions(p, jailed = false) {
+    const normal = jailed ? "try" : "roll";
+    if (!this.element(p, 1))
+      return [
+        [
+          jailed
+            ? L("Roll doubles", "Tung đôi")
+            : L("Roll dice", "Tung xúc xắc"),
+          normal,
+        ],
+      ];
+    return [
+      [L("Roll unchanged", "Tung giữ nguyên"), normal],
+      [L("Roll −1 step", "Tung −1 bước"), "windDown"],
+      [L("Roll +1 step", "Tung +1 bước"), "windUp"],
+    ];
+  }
+  async toss(size = 2, doubles = 0, wind = 0) {
+    this.wind = wind;
     this.destination = null;
     this.dice = rollDice(this.active, size, this);
     this.rollTime = 3000;
@@ -542,7 +562,8 @@ class Match {
     this.check();
     this.rolling = false;
     this.hasRolled = true;
-    const total = this.dice.reduce((a, b) => a + b);
+    const raw = this.dice.reduce((a, b) => a + b);
+    const total = raw + wind;
     const roller = this.active;
     const pair = this.dice[0] === this.dice[1];
     if (!roller.detained || pair)
@@ -550,7 +571,15 @@ class Match {
         pair && doubles === 2
           ? this.jailIndex
           : this.predict(roller, size === 1 ? -total : total);
-    this.log(() => roller.name() + t(" rolled ", " tung được ") + total);
+    this.log(
+      () =>
+        roller.name() +
+        t(" rolled ", " tung được ") +
+        raw +
+        (wind
+          ? t(" · Wind ", " · Gió ") + (wind > 0 ? "+1" : "−1") + " → " + total
+          : ""),
+    );
     this.paint();
     await this.wait(850, false);
     await this.chargeLightning(roller);
@@ -806,7 +835,121 @@ class Match {
     );
     return true;
   }
+  // Store tile IDs on the owner, so local play and online snapshots use
+  // the same selection without circular references to tiles or players.
+  releasePowers(c) {
+    if (map !== 2 || !c.owner) return;
+    if (c.type === "city") {
+      for (const p of this.players) {
+        p.earth = p.earth.filter((i) => i !== c.i);
+        p.fire = p.fire.filter((i) => i !== c.i);
+      }
+    } else if (c.type === "resort") {
+      const p = c.owner;
+      if (c.stone === 0) {
+        p.earth = [];
+        p.earthHits = 0;
+      }
+      if (c.stone === 2) {
+        p.fire = [];
+        p.fireHits = 0;
+      }
+      if (c.stone === 3) {
+        p.shield = 0;
+        p.waterHits = 0;
+      }
+      if (c.stone === 5)
+        for (const lot of this.tiles)
+          if (lot.cursedBy === p) lot.cursedBy = null;
+    }
+  }
+  async chooseSites(p, stone, renew = false) {
+    if (![0, 2].includes(stone) || !this.element(p, stone)) return;
+    const fire = stone === 2,
+      key = fire ? "fire" : "earth";
+    const fixed = renew ? [] : p[key];
+    const lots = this.tiles.filter(
+      (c) =>
+        c.type === "city" &&
+        c.owner &&
+        (fire ? c.owner === p : !allied(p, c.owner)) &&
+        !fixed.includes(c.i),
+    );
+    const limit = Math.min(lots.length, (fire ? 2 : 3) - fixed.length);
+    if (limit <= 0) return;
+    const sign = fire ? "+0.5" : "−0.5";
+    const form = { type: "element", lots, limit, selected: new Set() };
+    const title = () =>
+      elements[stone]() +
+      " · " +
+      t("Choose ", "Chọn ") +
+      limit +
+      (fire
+        ? t(" of your cities", " thành phố của bạn")
+        : t(" rival cities", " thành phố đối thủ")) +
+      " (" +
+      sign +
+      "×)";
+    const choices = [
+      [L("Confirm", "Xác nhận"), "apply"],
+      [L("Auto pick", "Tự chọn"), "auto"],
+    ];
+    if (renew) choices.push([L("Keep current", "Giữ nguyên"), "cancel"]);
+    const action = await this.ask(
+      p,
+      title,
+      choices,
+      1,
+      form,
+      p === this.active && !automated(p),
+    );
+    if (action === "cancel" || !this.element(p, stone)) return;
+    // Bots and timed-out players use the highest base rents.
+    const picked =
+      action === "apply" && form.selected.size === limit
+        ? [...form.selected]
+        : lots
+            .slice()
+            .sort((a, b) => this.baseRent(b) - this.baseRent(a))
+            .slice(0, limit);
+    p[key] = [...fixed, ...picked.map((c) => c.i)];
+    const names = p[key].map((i) => this.tiles[i].name);
+    this.log(
+      () =>
+        p.name() +
+        " · " +
+        elements[stone]() +
+        " " +
+        sign +
+        "× · " +
+        names.map((n) => n()).join(", "),
+    );
+    this.paint();
+  }
+  async returnToStone(p, c) {
+    if (c.stone === 3 && !p.shield) {
+      p.waterHits++;
+      if (p.waterHits === 2) {
+        p.shield = 1;
+        p.waterHits = 0;
+      }
+      this.log(
+        p.shield
+          ? L("Water · Shield restored", "Nước · Đã hồi khiên")
+          : L("Water · Recharge 1/2", "Nước · Hồi khiên 1/2"),
+      );
+    }
+    if (c.stone === 0 || c.stone === 2) {
+      const key = c.stone === 0 ? "earthHits" : "fireHits";
+      if (++p[key] === 2) {
+        p[key] = 0;
+        await this.chooseSites(p, c.stone, true);
+      } else this.log(() => c.name() + " · 1/2");
+    }
+    this.paint();
+  }
   clear(c) {
+    this.releasePowers(c);
     c.guarded = false;
     // Losing the venue ends its bonus, but the next event keeps the match's progression.
     if (this.event === c) this.event = null;
@@ -818,7 +961,14 @@ class Match {
   }
   transfer(c, p) {
     const changed = c.owner !== p;
-    if (changed) delete c.charge;
+    if (changed) {
+      this.releasePowers(c);
+      delete c.charge;
+      if (map === 2 && c.type === "resort" && c.stone === 3) {
+        p.shield = 1;
+        p.waterHits = 0;
+      }
+    }
     if (changed) c.guarded = false;
     c.owner = p;
     if (changed && this.monopolyGroup(c)) {
@@ -839,8 +989,6 @@ class Match {
     c.level = 0;
     c.off = 0;
     if (map === 2 && c.type === "resort") {
-      const key = ["earth", null, "fire", "shield"][c.stone];
-      if (key) p[key] += [3, 1, 3, 1][c.stone];
       this.log(stoneText[c.stone]);
     }
     if (c.type === "resort")
@@ -861,7 +1009,11 @@ class Match {
       1 +
       (c.festival ? 0.5 : 0) +
       (this.monopolyGroup(c, owner) ? 1 : 0) +
-      (this.event === c ? this.mult : 0)
+      (this.event === c ? this.mult : 0) +
+      (map === 2 && owner && owner === c.owner
+        ? (owner.fire.includes(c.i) ? 0.5 : 0) -
+          (this.players.some((p) => p.earth.includes(c.i)) ? 0.5 : 0)
+        : 0)
     );
   }
   baseRent(c, level = c.level) {
@@ -876,9 +1028,11 @@ class Match {
     return Math.ceil(this.baseRent(c) * this.rentFactor(c));
   }
   purchasePrice(p, c) {
-    return c.type === "city" && p.earth ? c.price / 2 : c.price;
+    return c.price;
   }
   async property(p, c, onlyRent = false) {
+    if (!onlyRent && map === 2 && c.type === "resort" && c.owner === p)
+      return this.returnToStone(p, c);
     if (!onlyRent && (!c.owner || c.owner === p)) {
       const buying = !c.owner;
       const base = buying ? this.purchasePrice(p, c) : 0;
@@ -941,7 +1095,8 @@ class Match {
       if (!(await this.raiseFunds(p, cost, c.name, true, c))) return;
       if (buying) {
         this.acquire(p, c, cost);
-        if (base < c.price) p.earth--;
+        if (map === 2 && c.type === "resort")
+          await this.chooseSites(p, c.stone);
       } else this.changeCash(p, -cost);
       c.level = level;
       sfx.play("purchase");
@@ -994,10 +1149,6 @@ class Match {
       fee /= 2;
       this.log(() => p.name() + " · " + cardNames.half() + " · " + c.name());
     }
-    if (c.owner.fire && c.type === "city" && c.level > 0) {
-      c.owner.fire--;
-      fee *= 1.5;
-    }
     fee = Math.ceil(fee);
     const owner = c.owner;
     await this.pay(
@@ -1008,6 +1159,7 @@ class Match {
     );
   }
   async buyout(p, c) {
+    if (c.type !== "city") return;
     const seller = c.owner;
     const price = buyoutPrice(c);
     if (!seller || allied(p, seller) || this.spendable(p) < price) return;
@@ -1381,6 +1533,8 @@ class Match {
       if (seller) this.changeCash(seller, bid);
       this.changeCash(high, -bid);
       this.transfer(c, high);
+      if (map === 2 && c.type === "resort")
+        await this.chooseSites(high, c.stone);
       sfx.play("purchase");
       this.log(
         () =>
@@ -1461,24 +1615,31 @@ class Match {
       return;
     }
     if (!p.bot) sfx.play("ting", p.i);
+    // Fill previously unavailable slots without changing existing picks.
+    if (map === 2) {
+      await this.chooseSites(p, 0);
+      await this.chooseSites(p, 2);
+    }
     if (p.pendingTrip && (await this.depart(p))) return;
+    const delta = (action) =>
+      action === "windDown" ? -1 : action === "windUp" ? 1 : 0;
     let releaseSteps = 0;
     while (p.detained) {
-      const options = [[L("Roll doubles", "Tung đôi"), "try"]];
+      const options = this.rollOptions(p, true);
       if (this.spendable(p) >= 200)
         options.push([() => t("Pay ", "Trả ") + money(200), "pay"]);
       const action = await this.ask(
         p,
         () => p.name() + " · " + jailName() + " · " + jailProgress(p),
         options,
-        p.cash >= 700 ? 1 : 0,
+        p.cash >= 700 ? options.length - 1 : 0,
       );
       if (action === "pay") {
         if (!(await this.raiseFunds(p, 200, jailName, true))) continue;
         this.changeCash(p, -200);
         this.log(() => p.name() + " · " + jailName() + " −" + money(200));
       } else {
-        releaseSteps = await this.toss();
+        releaseSteps = await this.toss(2, 0, delta(action));
         if (this.dice[0] !== this.dice[1]) {
           const served = ++p.jailTurns;
           this.log(
@@ -1510,8 +1671,9 @@ class Match {
     let doubles = 0;
     while (true) {
       this.paint();
+      let wind = 0;
       if (!automated(p) && !releaseSteps) {
-        const choices = [[L("Roll dice", "Tung xúc xắc"), "roll"]];
+        const choices = this.rollOptions(p);
         if (map === 1 && !p.debt && p.loans < 2)
           choices.push([L("Bank loan", "Vay ngân hàng"), "loan"]);
         if (!p.helped && p.cash > 0 && this.allies(p).length)
@@ -1520,9 +1682,15 @@ class Match {
           choices.push([L("Sell", "Bán"), "sell"]);
         const action = await this.ask(
           p,
-          () => (doubles ? t("Doubles!", "Đôi!") : p.name()),
+          () =>
+            this.element(p, 1)
+              ? t("Wind · Choose before rolling", "Gió · Chọn trước khi tung")
+              : doubles
+                ? t("Doubles!", "Đôi!")
+                : p.name(),
           choices,
         );
+        wind = delta(action);
         if (action === "help") {
           this.aid = Math.min(p.cash, 100);
           const ally = await this.ask(
@@ -1589,7 +1757,7 @@ class Match {
         }
       }
       this.deadline = null;
-      let steps = releaseSteps || (await this.toss(2, doubles));
+      let steps = releaseSteps || (await this.toss(2, doubles, wind));
       if (
         !releaseSteps &&
         p.reroll &&
@@ -1609,7 +1777,7 @@ class Match {
         this.log(
           () => p.name() + t(" used ", " dùng thẻ ") + cardNames.reroll(),
         );
-        steps = await this.toss(2, doubles);
+        steps = await this.toss(2, doubles, wind);
       }
       const rolledDouble = this.dice[0] === this.dice[1];
       const pair = !releaseSteps && rolledDouble;
@@ -1617,21 +1785,6 @@ class Match {
         await this.jail(p);
         return;
       }
-      if (
-        this.element(p, 1) &&
-        (await this.ask(
-          p,
-          stoneText[1],
-          [
-            [L("Normal", "Bình thường"), false],
-            [L("+1 step", "+1 ô"), true],
-          ],
-          die() % 2,
-        ))
-      ) {
-        steps++;
-      }
-
       await this.move(p, steps);
       await this.land(p);
       if (p.pendingTrip) {

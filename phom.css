@@ -806,9 +806,7 @@ main.phomPlaying {
 .phTaken .laid .playingCard {
   font-size: calc(0.31 * var(--cw));
 }
-.phTaken .laid .playingCard > span:last-child {
-  visibility: hidden;
-}
+
 .phTaken .fromDiscard .playingCard,
 .phFelt .samHand .playingCard[data-eaten] {
   box-shadow:

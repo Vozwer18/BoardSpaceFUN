@@ -1996,3 +1996,35 @@ dialog input[type="checkbox"] {
     white-space: nowrap;
   }
 }
+
+.cell .goldDust {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2;
+  fill: #fff8aa;
+  filter: drop-shadow(0 0 1px #ffc324) drop-shadow(0 0 3px #ffb414);
+}
+.goldDust path {
+  animation: eventGlint 2.4s ease-in-out infinite;
+}
+@keyframes eventGlint {
+  0%,
+  100% {
+    opacity: 0.16;
+    translate: 0 1px;
+  }
+  52% {
+    opacity: 1;
+    translate: 0 -2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .goldDust path {
+    animation: none;
+    opacity: 0.8;
+  }
+}

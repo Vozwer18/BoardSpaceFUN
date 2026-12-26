@@ -48,17 +48,12 @@
 .pips b {
   color: inherit;
   position: absolute;
-  transform: translate(-50%, -50%) rotate(var(--flip));
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
   font:
-    normal calc(0.21 * var(--cw))/1 Georgia,
+    normal calc(0.66 * var(--cw))/1 Georgia,
     serif;
-}
-.p1 b {
-  font-size: calc(0.66 * var(--cw));
-}
-.p2 b,
-.p3 b {
-  font-size: calc(0.32 * var(--cw));
 }
 .samBacks span,
 .phStock {
@@ -182,9 +177,7 @@
 .leftover .playingCard {
   font-size: calc(0.34 * var(--cw));
 }
-.leftover .playingCard > span:last-child {
-  display: none;
-}
+
 .samReport .samReceipt {
   border-top: 1px solid #b5814755;
   margin: 0.45em auto 0;
@@ -233,5 +226,42 @@
   }
   .samReport .friendRow .avatar {
     width: 2em;
+  }
+}
+.sortHand {
+  color: #ffeab0;
+  font:
+    900 0.93em/1.15 Nun,
+    sans-serif;
+  background: linear-gradient(#126454, #063a34);
+  border: 1px solid #edca7b;
+  box-shadow: 0 2px 3px #001a184d;
+  white-space: nowrap;
+  padding: 0.52em 0.72em;
+  border-radius: 2em;
+}
+.sortHand[aria-pressed="true"] {
+  color: #472405;
+  background: linear-gradient(#fff3af, #ffc85e);
+}
+.phFelt > .sortHand {
+  position: absolute;
+  left: 11%;
+  top: 69%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  font-size: clamp(10px, min(1.1cqw, 2.7cqh), 17px);
+}
+.samHand .playingCard.groupStart {
+  border-left: 3px solid #ffba38;
+}
+.samHand .playingCard:has(+ .groupStart) {
+  margin-right: calc(0.075 * var(--cw));
+}
+@container (max-aspect-ratio:6/5) {
+  .phFelt > .sortHand {
+    left: 85%;
+    top: 64%;
+    font-size: clamp(10px, 2.8cqw, 16px);
   }
 }

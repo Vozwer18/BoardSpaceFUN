@@ -374,7 +374,7 @@ test("Seeded full hands cover sending out, round-four liability and its opt-out"
   assert.equal(replay(10, true).result.reason, "tron");
 });
 
-test("Sparse two and three-player tables rotate on takes and use the whole stock before scoring", () => {
+test("After rotations each seat has four discards at scoring, even at sparse tables", () => {
   for (const occupied of [
     [1, 3],
     [0, 1, 3],
@@ -383,7 +383,8 @@ test("Sparse two and three-player tables rotate on takes and use the whole stock
     const count = occupied.length;
     let rotated = 0,
       scored = 0,
-      extra = 0;
+      extra = 0,
+      replayed = 0;
     for (let seed = 1; seed <= 180; seed++) {
       let x = seed;
       const seeded = (dealer, _, size) =>
@@ -405,7 +406,9 @@ test("Sparse two and three-player tables rotate on takes and use the whole stock
       );
       try {
         game.start();
+        const victims = new Set();
         const initial = game.snapshot(3);
+        assert.equal(game.snapshot(-1).sortMelds, undefined);
         assert.equal(initial.dealer, 3);
         assert.equal(initial.noc, 51 - 9 * count);
         for (let i = 0; !game.done; i++) {
@@ -414,6 +417,16 @@ test("Sparse two and three-player tables rotate on takes and use the whole stock
           const who = s.players.find((p) => p.i === s.turn);
           assert(who);
           assert(s.players.filter((p) => p.hand).length === 1);
+          assert(s.sortMelds.flat().every((c) => who.hand.includes(c)));
+          if (s.phase === "SHOWDOWN_MELD")
+            assert.equal(who.discardedCards.length, 3);
+          if (s.hint.action === "EAT" && s.last.chot)
+            victims.add(s.last.sourcePlayerId);
+          if (s.hint.action === "DISCARD" && victims.delete(s.turn)) {
+            assert.notEqual(who.isMom, null);
+            assert.equal(who.discardedCards.length, 3);
+            replayed++;
+          }
           if (who.isMom !== null && s.phase === "TURN_ACTION") extra++;
           const before = s.players.map((p) =>
             p.discardedCards.map((c) => c.id),
@@ -440,15 +453,20 @@ test("Sparse two and three-player tables rotate on takes and use the whole stock
         const result = game.snapshot(0);
         if (result.result.reason === "points") {
           scored++;
-          assert.equal(result.noc, 0);
+          assert.equal(result.noc, 52 - count * 13);
+          assert(
+            result.players.every(
+              (p) => p.discardedCards.length === 4 && p.discardedCards[3].chot,
+            ),
+          );
           assert(result.players.every((p) => p.isMom !== null));
           const cards = result.players.flatMap((p) => [
             ...p.hand,
             ...p.phoms.flat(),
             ...p.discardedCards.map((c) => c.id),
           ]);
-          assert.equal(cards.length, 52);
-          assert.equal(new Set(cards).size, 52);
+          assert.equal(cards.length + result.noc, 52);
+          assert.equal(new Set(cards).size, cards.length);
         }
         assert.equal(
           result.players.reduce((n, p) => n + p.delta, 0),
@@ -458,7 +476,7 @@ test("Sparse two and three-player tables rotate on takes and use the whole stock
         game.stop();
       }
     }
-    assert(rotated && scored && extra);
+    assert(rotated && scored && extra && replayed);
     const group = occupied.map((i) => ({ i, eatenCards: [] }));
     assert.equal(
       payouts(group, group[0], "tron", group[1].i, true).transfers[0].multiple,
@@ -467,21 +485,39 @@ test("Sparse two and three-player tables rotate on takes and use the whole stock
   }
 });
 
-test("Manual meld choices are private, preserve taken cards, and allow laying in stages", (t) => {
-  const fixture = () => ({
-    hands: [cards(0, 4, 8, 24, 25, 26, 35, 38, 42, 45), [], [], []],
-    noc: cards(1, 2, 3),
-  });
+// Play the first twelve discards so the manual meld fixtures have real piles.
+function reachFourthDiscard(t, dealer, next = []) {
+  const deck = Array.from({ length: 52 }, (_, i) => card(i)).filter(
+    (c) => ![...dealer, ...next].some((x) => x.id === c.id),
+  );
+  const draws = deck.splice(0, 12);
+  const rest = next.length ? [next, [], []] : [[], [], []];
+  while (deck.length > 3)
+    for (const hand of rest) if (hand.length < 9) hand.push(deck.shift());
+  const lastDraw = dealer.pop();
   const g = createPhom(
     { ...settings, enableUKhan: false },
     seats(),
     () => {},
     null,
-    fixture,
+    () => ({
+      hands: [[...dealer, draws[0]], ...rest],
+      noc: [...deck.slice(0, 3), lastDraw, ...draws.slice(1).reverse()],
+    }),
     { first: 0 },
   );
   t.after(() => g.stop());
   g.start();
+  for (const c of draws) {
+    assert(submit(g, "DISCARD", c.id));
+    assert(submit(g, "DRAW"));
+  }
+  assert(g.snapshot(0).players.every((p) => p.discardedCards.length === 3));
+  return g;
+}
+
+test("Manual meld choices are private, preserve taken cards, and allow laying in stages", (t) => {
+  const g = reachFourthDiscard(t, cards(0, 4, 8, 24, 25, 26, 35, 38, 42, 45));
   function lay(cards) {
     const s = g.snapshot(0);
     return g.answer(0, { id: s.id, serial: s.serial, action: "MELD", cards });
@@ -502,24 +538,11 @@ test("Manual meld choices are private, preserve taken cards, and allow laying in
 });
 
 test("A manual lay may not strand a taken card in the final round", (t) => {
-  const g = createPhom(
-    { ...settings, enableUKhan: false },
-    seats(),
-    () => {},
-    null,
-    () => ({
-      hands: [
-        cards(8, 13, 18, 23, 24, 29, 34, 39, 40, 45),
-        cards(0, 4, 5, 6, 19, 25, 30, 35, 41),
-        [],
-        [],
-      ],
-      noc: cards(1, 2, 3),
-    }),
-    { first: 0 },
+  const g = reachFourthDiscard(
+    t,
+    cards(8, 13, 18, 23, 24, 29, 34, 39, 40, 45),
+    cards(0, 4, 5, 6, 19, 25, 30, 35, 41),
   );
-  t.after(() => g.stop());
-  g.start();
   assert(submit(g, "MELD"));
   assert(submit(g, "DISCARD", 8));
   assert(submit(g, "EAT"));

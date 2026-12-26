@@ -1,6 +1,6 @@
 # Chốn xin chào Play! · MySQL 8.4 và Render
 
-Dùng một máy chủ MySQL với bốn database riêng. Chạy lần lượt năm file bằng tài khoản có quyền tạo database, tạo bảng và tham chiếu khóa ngoại giữa các database. Có thể mở từng file trong MySQL Workbench hoặc chạy từ thư mục gốc của repo.
+Dùng một máy chủ MySQL với bốn database riêng. Chạy lần lượt sáu file bằng tài khoản có quyền tạo database, tạo bảng và tham chiếu khóa ngoại giữa các database. Có thể mở từng file trong MySQL Workbench hoặc chạy từ thư mục gốc của repo.
 
 ```sh
 mysql -h HOST -u ADMIN -p < database/001_platform.sql
@@ -8,6 +8,7 @@ mysql -h HOST -u ADMIN -p < database/002_city_fortune.sql
 mysql -h HOST -u ADMIN -p < database/003_sam_loc.sql
 mysql -h HOST -u ADMIN -p < database/004_phom.sql
 mysql -h HOST -u ADMIN -p < database/005_daily_login.sql
+mysql -h HOST -u ADMIN -p < database/006_magic_prices.sql
 ```
 
 | Database | Dữ liệu |
@@ -23,7 +24,7 @@ Các script tạo bảng còn thiếu và giữ dữ liệu đã có. Nếu trư
 
 1. Tạo dịch vụ MySQL 8 trên Aiven. Lấy **Service URI** và chứng chỉ CA của dự án ở trang kết nối. Giữ nguyên host, cổng và mật khẩu đã mã hóa trong URI. Ứng dụng tự chọn database `boardspace` nếu URI dùng `/defaultdb`. Khi dùng bộ lọc IP của Aiven, cho phép các địa chỉ outbound của dịch vụ Render.
 2. Trên Render chọn **New → Blueprint** và kết nối repo với nhánh `main`. [render.yaml](../render.yaml) khai báo một Web Service cho bản thử. Nhập hai giá trị bí mật trong Render, gồm `MYSQL_URL` chứa Service URI và `MYSQL_CA` chứa nguyên chứng chỉ PEM nhiều dòng. Không đưa mật khẩu hoặc chứng chỉ vào Git. Kết nối từ Render kiểm tra cả CA và tên máy chủ.
-3. Khi `MYSQL_SETUP=true`, lệnh `npm run start:render` chạy năm script trên trước khi mở cổng. Tài khoản tạo dữ liệu cần quyền tạo bốn database và các bảng liên quan. Có thể chạy riêng `npm run db:setup` ở máy quản trị có biến `MYSQL_URL` và `MYSQL_CA`. Nếu đã có dữ liệu, sao lưu trước khi nâng cấp.
+3. Khi `MYSQL_SETUP=true`, lệnh `npm run start:render` chạy sáu script trên trước khi mở cổng. Tài khoản tạo dữ liệu cần quyền tạo bốn database và các bảng liên quan. Có thể chạy riêng `npm run db:setup` ở máy quản trị có biến `MYSQL_URL` và `MYSQL_CA`. Nếu đã có dữ liệu, sao lưu trước khi nâng cấp.
 4. Sau khi cài đặt, nên đổi `MYSQL_SETUP` thành `"false"` trong Blueprint và dùng tài khoản ứng dụng ít quyền hơn. Lúc đó máy chủ chỉ kiểm tra schema rồi khởi động. Cần quyền SELECT, INSERT, UPDATE, DELETE trong boardspace, SELECT, INSERT trên sam_loc.settlements và quyền Phỏm bên dưới.
 5. Kiểm tra log có `MySQL schema ready`, mở `/healthz` và `/api/sam/tables` trên tên miền HTTPS của Render. Thử đăng ký, vào bàn từ hai trình duyệt và bật thoại. Dùng một instance. Free Web Service có thể ngủ khi không dùng, dữ liệu ván đang chơi chỉ nằm trong RAM.
 
@@ -54,7 +55,9 @@ Các POST dùng JSON với Content-Type application/json. Username dài 3–16 k
 
 ## Thưởng đăng nhập
 
-Nếu đã chạy 001–004, chỉ cần chạy [005_daily_login.sql](005_daily_login.sql) trên Aiven. Khóa chính của bảng `boardspace.daily_login_rewards` gồm tài khoản và ngày tại Việt Nam. Ghi nhận thưởng và cộng tiền vào ví dùng chung nằm trong cùng giao dịch đăng nhập.
+Để đồng bộ giá nguyên tố cho bản đồ Phép thuật đã có, chạy [006_magic_prices.sql](006_magic_prices.sql) trên Aiven. Script chỉ cập nhật giá cơ sở của 17 ô nguyên tố ở phiên bản bản đồ đầu tiên.
+
+Để bật thưởng đăng nhập sau khi đã chạy 001–004, chạy [005_daily_login.sql](005_daily_login.sql) trên Aiven. Khóa chính của bảng `boardspace.daily_login_rewards` gồm tài khoản và ngày tại Việt Nam. Ghi nhận thưởng và cộng tiền vào ví dùng chung nằm trong cùng giao dịch đăng nhập.
 
 ## Cập nhật Phỏm
 

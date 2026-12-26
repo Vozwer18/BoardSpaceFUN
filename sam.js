@@ -313,6 +313,37 @@ const sam = (() => {
     if (el)
       el.textContent = Math.max(0, Math.ceil((end - Date.now()) / 1000)) + "s";
   }
+  const grouped = { sam: false, phom: false };
+  function sortButton() {
+    if (state.result || !mine()?.hand?.length) return "";
+    const title = grouped[game]
+      ? t("Sort low to high", "Xếp từ bé đến lớn")
+      : phom()
+        ? t("Melds, near melds, singles", "Phỏm, cạ, bài rác")
+        : t("Runs and sets, pairs, singles", "Bộ, đôi, bài lẻ");
+    return `<button class="sortHand" aria-pressed="${grouped[game]}" title="${title}" onclick="sam.sortHand()"><span aria-hidden="true">${grouped[game] ? "↑" : "▤"}</span> ${t("Sort", "Xếp bài")}</button>`;
+  }
+  // Reorder existing buttons on click to preserve selections, focus and timers.
+  function orderHand() {
+    const el = main.querySelector(".samHand");
+    if (!el || state.result || !mine()?.hand?.length) return;
+    const nodes = new Map(
+      Array.from(el.querySelectorAll("[data-card]"), (b) => [
+        +b.dataset.card,
+        b,
+      ]),
+    );
+    const sets = grouped[game]
+      ? handSort.groups(mine().hand, phom() ? state.sortMelds || [] : null)
+      : [[...mine().hand].sort((a, b) => a - b)];
+    sets.forEach((set, i) =>
+      set.forEach((c, j) => {
+        const node = nodes.get(c);
+        node.classList.toggle("groupStart", i > 0 && j === 0);
+        el.append(node);
+      }),
+    );
+  }
   const mine = () => state.players.find((p) => p.i === room.self);
   function toggle(c) {
     if (phom()) {
@@ -426,7 +457,15 @@ const sam = (() => {
     const top = `<div class="samTop">${btn(room.code.slice(0, 4) + "-" + room.code.slice(4) + " " + icon("copy"), "online.copyCode()", "inGameCode")}<span>${summary(room.settings)}${room.settings.practice ? "" : ' · <span class="coin">★</span> <span data-wallet>' + coinAmount(social.balance || 0) + "</span>"}</span><div><button aria-label="${t("Players", "Người chơi")}" onclick="sam.roster()">${icon("users-round")}</button>${btn(t("Rules", "Luật chơi"), "sam.rules()")}${boardView.buttons(state.result ? null : game)}</div></div>`;
     if (phom()) {
       const toolbar = `<div class="samTop phTop"><button class="inGameCode" onclick="online.copyCode()">Phỏm · ${room.code} ${icon("copy")}<small>${room.settings.practice ? t("Practice", "Chơi thử") : t("Stake", "Mức cược")} · ${coinAmount(room.settings.stake)} ${t("coins", "xu")}</small></button><div>${boardView.buttons(state.result ? null : game)}<button class="phMenu" aria-label="Menu" onclick="sam.options()">☰</button></div></div>`;
-      phomView.render(state, room, toolbar, name, state.result ? report() : "");
+      phomView.render(
+        state,
+        room,
+        toolbar,
+        name,
+        state.result ? report() : "",
+        sortButton(),
+        grouped[game] ? orderHand : null,
+      );
       tick();
       return;
     }
@@ -465,15 +504,23 @@ const sam = (() => {
     main.innerHTML = `${top}
  <div class="felt" ${state.result ? "inert" : ""}><div class="opponents">${others.map((p, i) => opponent(p, positions[i])).join("")}</div>
  <div class="samCenter">${center}</div>
- <div class="samSelf" data-chat-seat="${self}">${face(room.seats[self].pic)}${clean(room.seats[self].name)}${state.caller !== null ? " · " + t("Declared by ", "Báo Sâm · ") + name(state.caller) : ""} <span id="samTime"></span></div>
+ <div class="samSelf" data-chat-seat="${self}">${face(room.seats[self].pic)}${clean(room.seats[self].name)}${state.caller !== null ? " · " + t("Declared by ", "Báo Sâm · ") + name(state.caller) : ""} <span id="samTime"></span>${sortButton()}</div>
  <div class="samHand">${(mine()?.hand || [])
    .map((c) => card(c, true))
    .join("")}</div></div>
  ${state.result ? '<div class="handSummary">' + report() + "</div>" : '<div class="samActions">' + actions() + "</div>"}`;
+    if (grouped[game]) orderHand();
     tick();
     highlight();
   }
   return {
+    sortHand() {
+      grouped[game] = !grouped[game];
+      orderHand();
+      const button = main.querySelector(".sortHand");
+      button.outerHTML = sortButton();
+      main.querySelector(".sortHand")?.focus({ preventScroll: true });
+    },
     ready: () => online.ready(state.id),
     options() {
       pop(

@@ -41,6 +41,19 @@ function financePanel({ form, p }) {
     );
   }
   const { lots, selected, due } = form;
+  if (form.type === "element") {
+    return `<section class="finance salePanel">
+      <div class="saleList">${lots
+        .map(
+          (
+            c,
+          ) => `<label><input type="checkbox" ${selected.has(c) ? "checked" : ""}
+       onchange="selectLot(${c.i},this.checked)"><span>${c.name()}<small>${c.owner.name()}</small></span>
+       <b>${factorLabel(match.rentFactor(c))}</b></label>`,
+        )
+        .join("")}</div>
+      <output id="siteCount" aria-live="polite"></output></section>`;
+  }
   return (
     '<section class="finance salePanel">' +
     balance +
@@ -83,6 +96,16 @@ function selectLot(index, checked) {
 }
 function updateFinance() {
   const { form, p, choices } = match.question;
+  if (form.type === "element") {
+    const n = form.selected.size;
+    $("#siteCount").textContent =
+      t("Selected ", "Đã chọn ") + n + "/" + form.limit;
+    $(".action .choices button").disabled = n !== form.limit;
+    document
+      .querySelectorAll(".saleList input")
+      .forEach((el) => (el.disabled = n >= form.limit && !el.checked));
+    return;
+  }
   if (form.type === "sale") {
     const total = Array.from(form.selected).reduce(
       (s, c) => s + assetValue(c),
@@ -285,6 +308,12 @@ function rentDetails(c) {
       ? [[t("Color monopoly", "Độc quyền nhóm màu"), "+1"]]
       : []),
     ...(g.event === c ? [[eventName(), "+" + g.mult]] : []),
+    ...(map === 2 && c.owner?.fire.includes(c.i)
+      ? [[elements[2](), vi ? "+0,5" : "+0.5"]]
+      : []),
+    ...(map === 2 && g.players.some((p) => p.earth.includes(c.i))
+      ? [[elements[0](), vi ? "−0,5" : "−0.5"]]
+      : []),
     [t("Total multiplier", "Tổng hệ số"), factorLabel(g.rentFactor(c))],
     [
       c.owner ? t("Rent", "Tiền thuê") : t("Land rent", "Thuê đất trống"),
@@ -314,10 +343,28 @@ function outageText(c, g) {
     "Mất điện · Còn " + n + " lượt chung",
   );
 }
+// Attach a single ring to the host tile. Its CSS animation ends with the venue.
+const eventSparkles =
+  '<svg class="goldDust" aria-hidden="true" viewBox="0 0 100 60">' +
+  Array.from({ length: 18 }, (_, i) => {
+    const a = (i * Math.PI) / 9;
+    const x = 50 + 49 * Math.cos(a),
+      y = 29 + 29 * Math.sin(a);
+    return `<path transform="translate(${x} ${y}) scale(${i % 3 === 0 ? 1.1 : 0.7})" style="animation-delay:-${i * 0.71}s" d="M0-5 1-1 4 0 1 1 0 5-1 1-4 0-1-1Z"/>`;
+  }).join("") +
+  "</svg>";
 function cell(g, c) {
   const { x, z, angle } = projectLot(c);
   const dark = c.off > g.round;
-  const flag = c.cursedBy ? "☾" : c.trap ? "⚠" : c.fork != null ? "⇄" : "";
+  const fire = map === 2 && c.owner?.fire.includes(c.i);
+  const earth = map === 2 && g.players.some((p) => p.earth.includes(c.i));
+  const flag = c.cursedBy
+    ? "☾"
+    : c.trap
+      ? "⚠"
+      : c.fork != null
+        ? "⇄"
+        : (fire ? "🔥" : "") + (earth ? "🌿" : "");
   const price = c.owner
     ? shortCash(g.rent(c))
     : c.price
@@ -365,7 +412,7 @@ function cell(g, c) {
     c.festival ? "festival" : "",
     flags,
     occupied ? "occupied" : "",
-    g.rentFactor(c) > 1 ? "boosted" : "",
+    g.rentFactor(c) !== 1 ? "boosted" : "",
     g.active.pos === c.i ? "here" : "",
   ].join(" ");
   const tone = c.owner ? colors[c.owner.i] : "#344937";
@@ -383,6 +430,7 @@ function cell(g, c) {
     'rad" title="' +
     summary +
     '">' +
+    (g.event === c ? eventSparkles : "") +
     (c.festival && !window.models
       ? '<img class="bunting" alt="" src="assets/bunting.svg">'
       : "") +
@@ -406,7 +454,7 @@ function cell(g, c) {
       : "") +
     "</div>" +
     badge(c) +
-    (g.rentFactor(c) > 1
+    (g.rentFactor(c) !== 1
       ? '<b class="factor">' + factorLabel(g.rentFactor(c)) + "</b>"
       : "") +
     "</button>"
@@ -529,6 +577,23 @@ function curseCountdown(p) {
     "</p>"
   );
 }
+function stoneProgress(c) {
+  const p = c.owner;
+  if (!p || map !== 2 || c.type !== "resort") return "";
+  if (c.stone === 3)
+    return p.shield
+      ? " · 🛡 " + t("Ready", "Đang bảo vệ")
+      : " · " + t("Recharge ", "Hồi khiên ") + p.waterHits + "/2";
+  if (![0, 2].includes(c.stone)) return "";
+  const key = c.stone === 0 ? "earth" : "fire";
+  return (
+    " · " +
+    p[key + "Hits"] +
+    "/2 · " +
+    (p[key].map((i) => match.tiles[i].name()).join(", ") ||
+      t("Waiting for cities", "Chờ có thành phố"))
+  );
+}
 function inspectTile(i) {
   const c = match.tiles[i];
   const canPreview = c.owner && window.models;
@@ -589,7 +654,9 @@ function inspectTile(i) {
           money(match.taxDue(match.active))
         : "") +
       (c.type === "chance" ? chanceRules() : "") +
-      (map === 2 && c.type === "resort" ? stoneText[c.stone]() : "") +
+      (map === 2 && c.type === "resort"
+        ? stoneText[c.stone]() + stoneProgress(c)
+        : "") +
       (map === 2 && c.stone === 7 && c.owner
         ? " ⚡ " + (c.charge || 0) + "/6"
         : "") +
@@ -732,17 +799,13 @@ function inspectPlayer(i) {
         .join(" · ") +
       "<hr>" +
       curseCountdown(p) +
-      ["shield", "earth", "fire"]
-        .filter((k) => p[k])
-        .map(
-          (k) =>
-            (["earth", "wind", "fire"].includes(k)
-              ? stoneText[["earth", "wind", "fire"].indexOf(k)]()
-              : stoneText[3]()) +
-            " ×" +
-            p[k],
-        )
-        .join("<br>") +
+      (map === 2
+        ? match
+            .owned(p)
+            .filter((c) => c.type === "resort" && c.stone < 4)
+            .map((c) => stoneText[c.stone]() + stoneProgress(c))
+            .join("<br>")
+        : "") +
       (p.debt
         ? t("Repay in round ", "Trả vào lượt chung ") +
           p.debt.due +
@@ -905,8 +968,8 @@ function help() {
           " " +
           (map === 2
             ? t(
-                "1 USD = 5 GEM. Elements earn 375 GEM each. Owning all elements does not win the match.",
-                "1 USD = 5 GEM. Mỗi ô nguyên tố thu 375 GEM. Sở hữu mọi nguyên tố không làm bạn thắng ngay.",
+                "1 USD = 5 GEM. Elements cost 1,250 GEM and earn 375 GEM each. Owning all elements does not win the match.",
+                "1 USD = 5 GEM. Mỗi ô nguyên tố giá 1.250 GEM, thu 375 GEM. Sở hữu mọi nguyên tố không làm bạn thắng ngay.",
               )
             : t(
                 "All resorts cost " +
@@ -1044,7 +1107,7 @@ Object.assign(Match.prototype, {
         return 50 + x + "% " + ((32 + projectDepth(z)) * 100) / 64 + "%";
       })
       .join(",");
-    const isRoll = q?.choices[0]?.[1] === "roll";
+    const isRoll = q?.choices[0]?.[1] === "roll" && !this.element(p, 1);
     const loan = this.loanAmount
       ? '<input type="range" aria-label="' +
         t("Loan amount", "Số tiền vay") +
@@ -1098,7 +1161,7 @@ Object.assign(Match.prototype, {
             ? t("Rolling…", "Đang tung…")
             : t("Playing…", "Đang đi…")) +
         "</strong>";
-    const total = this.dice.reduce((a, b) => a + b);
+    const total = this.dice.reduce((a, b) => a + b) + (this.wind || 0);
     const caption = this.rolling
       ? t("Rolling…", "Đang tung…")
       : !q && this.waitFor
