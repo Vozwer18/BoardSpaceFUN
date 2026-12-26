@@ -297,7 +297,7 @@ const phomView = (() => {
     const ev = data.event,
       verb = {
         DRAW: t("drew", "bốc bài"),
-        EAT: t("rotated · took", "xoay bài · ăn"),
+        EAT: t("took", "vừa ăn"),
         DISCARD: t("discarded", "đánh"),
         SEND: t("sent cards", "gửi bài"),
         MELD: t("laid melds", "hạ phỏm"),
