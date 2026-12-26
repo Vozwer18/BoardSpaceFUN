@@ -344,12 +344,13 @@ function home() {
   catalog();
 }
 let account = null;
-async function accountRequest(action, data) {
+async function accountRequest(action, data, meta) {
   const response = await fetch(
     "/api/" + action,
     data
       ? {
           method: "POST",
+          keepalive: action === "activity",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(data),
         }
@@ -357,6 +358,11 @@ async function accountRequest(action, data) {
   );
   const result = await response.json();
   if (!response.ok) throw new Error(result.error);
+  if (meta) {
+    meta.ttl = Number(response.headers.get("X-Session-Ms"));
+    meta.resume = response.headers.get("X-Resume-Room");
+    meta.active = response.headers.get("X-Active-Room");
+  }
   return result;
 }
 function accountError(error) {
@@ -391,20 +397,15 @@ function setAccount(value) {
   pic = account?.avatar ?? Number(db.pic || -1);
   if (!online.active && !screenView && !match && !modal.open) home();
 }
-window.addEventListener?.("load", async () => {
-  try {
-    const current = await accountRequest("session");
-    if (current && !account) setAccount(current);
-  } catch {
-    /* Standalone guest play works without an account service. */
-  }
-});
 async function logout() {
+  presence.stop();
   if (account) {
     try {
       await accountRequest("logout", {});
       setAccount(null);
+      presence.changed();
     } catch (error) {
+      presence.check();
       pop(t("Sign out", "Đăng xuất"), accountError(error));
     }
     return;
@@ -414,6 +415,7 @@ async function logout() {
   save();
 }
 function save() {
+  presence.guest(user);
   db.player = user;
   db.pic = pic;
   home();
@@ -456,13 +458,21 @@ function login(register = false) {
     if (submit.disabled) return;
     submit.disabled = true;
     try {
-      const next = await accountRequest(register ? "register" : "login", {
-        username: username.value,
-        password: password.value,
-      });
+      const meta = {};
+      const next = await accountRequest(
+        register ? "register" : "login",
+        {
+          username: username.value,
+          password: password.value,
+        },
+        meta,
+      );
       form.reset();
       modal.close();
       setAccount(next);
+      presence.watch();
+      presence.changed();
+      online.restore(meta);
     } catch (error) {
       warning.textContent = accountError(error);
     } finally {

@@ -1,18 +1,28 @@
 const { recordPhom } = require("./phom-store.cjs");
 const { changeCoins, settlePlayers } = require("./wallet.cjs");
-const { createHash } = require("node:crypto");
+const {
+  validSession,
+  remainingMs,
+  sessionToken,
+  digest,
+} = require("./session.cjs");
 function community(pool, transaction) {
   const invites = new Map();
   async function identity(req) {
-    const token = req.headers.cookie?.match(
-      /(?:^|;\s*)bsf_session=([a-f0-9]{64})(?:;|$)/,
-    )?.[1];
+    const token = sessionToken(req);
     if (!pool || !token) return null;
-    const [rows] = await pool.execute(
-      "SELECT a.player_id id,username,balance FROM account_sessions s JOIN accounts a USING(player_id) JOIN wallets USING(player_id) WHERE token_hash=? AND expires_at>NOW()",
-      [createHash("sha256").update(token).digest()],
+    const hash = digest(token);
+    const [[row]] = await pool.execute(
+      `SELECT a.player_id id,username,balance,${remainingMs} AS ttl FROM account_sessions s JOIN accounts a USING(player_id) JOIN wallets USING(player_id) WHERE ${validSession}`,
+      [hash],
     );
-    return rows[0] || null;
+    return row
+      ? {
+          ...row,
+          sessionKey: hash.toString("hex"),
+          expiresAt: Date.now() + Number(row.ttl),
+        }
+      : null;
   }
   async function settle(summary) {
     return transaction(pool, async (db) => {

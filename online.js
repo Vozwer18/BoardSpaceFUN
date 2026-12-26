@@ -1,7 +1,8 @@
 // The server owns the game. The browser only renders snapshots and submits
 // a numbered choice from its own current prompt.
 const online = (() => {
-  const storageKey = "city.online";
+  const storageKey = "city.online",
+    guestKey = "play.guestSeat";
   let room,
     auth,
     socket,
@@ -63,11 +64,32 @@ const online = (() => {
     ({ count, map, teamSize, minutes, cash, bonus, festivalCount } = s);
     Object.assign(winOptions, s.wins);
   }
+  function read(storage, key) {
+    try {
+      return JSON.parse(storage.getItem(key));
+    } catch {
+      return null;
+    }
+  }
   function setSaved(value) {
     try {
-      if (value) sessionStorage.setItem(storageKey, JSON.stringify(value));
-      else sessionStorage.removeItem(storageKey);
+      if (value) {
+        sessionStorage.setItem(storageKey, JSON.stringify(value));
+        if (!value.playerId)
+          localStorage.setItem(guestKey, JSON.stringify(value));
+      } else {
+        sessionStorage.removeItem(storageKey);
+        if (auth?.token && read(localStorage, guestKey)?.token === auth.token)
+          localStorage.removeItem(guestKey);
+      }
     } catch {}
+  }
+  function activity() {
+    if (room && auth && !auth.playerId && socket?.readyState === 1) {
+      send("activity");
+      auth.until = Date.now() + presence.idleMs;
+      setSaved(auth);
+    }
   }
   function send(type, fields = {}) {
     if (socket?.readyState !== 1) return;
@@ -91,9 +113,9 @@ const online = (() => {
     send("leave");
     socket?.close();
     socket = null;
+    setSaved(null);
     auth = null;
     room = null;
-    setSaved(null);
     notice("");
     voice.leave();
     if (oldSettings) apply(oldSettings);
@@ -130,7 +152,13 @@ const online = (() => {
         case "welcome":
           oldSettings ??= settings();
           voice.leave();
-          auth = { code: data.code, token: data.token };
+          auth = {
+            code: data.code,
+            token: data.token,
+            playerId: data.playerId,
+            until: Date.now() + data.remaining,
+          };
+          if (!auth.playerId) presence.guest(true, data.remaining);
           setSaved(auth);
           attempt = 0;
           notice("");
@@ -176,6 +204,16 @@ const online = (() => {
     ws.onclose = (e) => {
       clearTimeout(timeout);
       if (socket !== ws) return;
+      if (e.code === 4015) return presence.expire();
+      if (e.code === 4009) {
+        // A second tab must not erase the new owner's guest recovery key.
+        const prompt = msg.passive && !room && !account;
+        auth = null;
+        home();
+        if (prompt) offerTakeOver(msg);
+        else notice(errors[4009]());
+        return;
+      }
       if (!auth || errors[e.code]) return fail(e.code);
       voice.leave();
       notice(
@@ -186,7 +224,7 @@ const online = (() => {
         true,
       );
       retry = setTimeout(
-        () => connect({ type: "resume", ...auth }),
+        () => connect({ type: auth.token ? "resume" : "recover", ...auth }),
         Math.min(5000, 500 * 2 ** attempt++),
       );
     };
@@ -601,27 +639,71 @@ const online = (() => {
         btn(t("Leave", "Rời ván"), "home()", "green"),
     );
   }
-  window.addEventListener?.("load", () => {
-    if ($("#voicePanel")?.open) return;
+  function restore(meta = {}) {
+    if (online.active || $("#voicePanel")?.open) return;
     const code = location.hash.match(/^#room=([A-HJ-NP-Z2-9]{8})$/i)?.[1];
-    let saved;
-    try {
-      saved = JSON.parse(sessionStorage.getItem(storageKey));
-    } catch {}
-    if (code) {
+    if (code)
       history.replaceState(null, "", location.pathname + location.search);
-      menu();
-      if (saved?.code !== code) {
-        setSaved(null);
-        return enter(code);
+    const tab = read(sessionStorage, storageKey);
+    const guest = read(localStorage, guestKey);
+    let saved = tab,
+      passive = false;
+    if (account) {
+      if (saved?.playerId !== account.id) saved = null;
+      if (meta.resume) saved = { code: meta.resume, playerId: account.id };
+    } else {
+      if (saved?.playerId || saved?.until <= Date.now()) saved = null;
+      if (!saved && guest?.until > Date.now()) {
+        saved = guest;
+        passive = true;
       }
     }
-    if (saved?.token && saved.code) {
+    if (saved?.code && (saved.token || saved.playerId)) {
       auth = saved;
-      notice(t("Reconnecting…", "Đang kết nối lại…"), true);
-      connect({ type: "resume", ...auth });
+      notice(t("Rejoining your room…", "Đang trở lại phòng…"), true);
+      connect({ type: saved.token ? "resume" : "recover", ...saved, passive });
+    } else if (meta.active && account) {
+      offerTakeOver({ code: meta.active, playerId: account.id });
+    } else if (code) {
+      menu();
+      enter(code);
     }
-  });
+  }
+  let takeoverSeat;
+  function offerTakeOver(seat) {
+    takeoverSeat = seat;
+    pop(
+      t("Your room is still open", "Bạn vẫn đang ở trong phòng"),
+      "<p>" +
+        t(
+          "Continue here and disconnect the other tab?",
+          "Tiếp tục ở đây và ngắt kết nối tab cũ?",
+        ) +
+        "</p>" +
+        btn(t("Cancel", "Hủy"), "modal.close()") +
+        " " +
+        btn(
+          t("Return to table", "Trở lại bàn"),
+          "online.takeOver()",
+          "green",
+        ),
+    );
+  }
+  function takeOver() {
+    const seat = takeoverSeat;
+    takeoverSeat = null;
+    modal.close();
+    if (!seat || seat.playerId !== account?.id || online.active) return;
+    if (seat.playerId) return restore({ resume: seat.code });
+    const guest = read(localStorage, guestKey);
+    if (!guest || guest.token !== seat.token || guest.until <= Date.now()) return;
+    auth = guest;
+    connect({ type: "resume", ...guest, passive: false });
+  }
+  function reconnect() {
+    if (auth && !socket)
+      connect({ type: auth.token ? "resume" : "recover", ...auth });
+  }
   window.addEventListener?.("pagehide", () => {
     if (socket) {
       const ws = socket;
@@ -630,10 +712,12 @@ const online = (() => {
     }
     clearTimeout(retry);
   });
-  window.addEventListener?.("pageshow", (e) => {
-    if (e.persisted && auth) connect({ type: "resume", ...auth });
-  });
+
   return {
+    restore,
+    takeOver,
+    activity,
+    reconnect,
     enter,
     joinTable,
     copyCode,

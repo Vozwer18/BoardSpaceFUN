@@ -54,7 +54,11 @@ Sau khi đăng nhập, mở **Bạn bè**, nhập tên đăng nhập của bạn
 
 Xác suất tung đôi là 23/300 (khoảng 7,67%). Nếu tổng điểm trùng một trong ba lần tung gần nhất của bạn hoặc của bàn, máy lấy lại kết quả một lần trong cùng loại đôi hoặc không đôi. Mũi tên đánh dấu ô đích sau khi tung. Nếu cần chọn nhánh, mũi tên xuất hiện khi đã xác định được đường đi.
 
-Nếu mất mạng, trình duyệt tự kết nối lại. Tải lại **cùng thẻ** sẽ dùng thông tin ghế trong `sessionStorage`. Máy chủ giữ ghế 90 giây sau khi phát hiện ngắt kết nối. Đồng hồ ván vẫn chạy. Khi người chơi chủ động rời hoặc hết hạn giữ ghế, ghế trống trở lại ở sảnh hoặc bot tiếp quản trong ván. Quyền chủ phòng được chuyển cho người còn lại. Phòng đóng khi không còn người chơi thật.
+Máy chủ giữ ghế và phiên đăng nhập trong **30 phút kể từ thao tác cuối**. Đọc dữ liệu bạn bè, cập nhật bàn, tự kết nối lại và lượt do máy đánh thay không gia hạn phiên. Hết hạn, người chơi tự đăng xuất. Nếu chủ động rời phòng hoặc đăng xuất, người chơi mất quyền quay lại ghế ngay.
+
+Khi mất mạng, trình duyệt thử kết nối lại. Mở lại trang trong thời hạn trên sẽ đưa người chơi về đúng phòng chờ hoặc ván online còn diễn ra. Tài khoản có thể đăng nhập lại từ trình duyệt khác. Nếu ghế vẫn mở ở tab khác, chọn **Trở lại bàn** để chuyển sang tab mới. Khách cần dùng lại cùng trình duyệt và giữ dữ liệu trang.
+
+Đồng hồ ván vẫn chạy khi người chơi mất kết nối. Khi hết hạn, phòng chờ trả ghế trống, còn trong ván máy có thể đánh thay. Bàn cược cần quyết toán ván hiện tại trước khi giải phóng ví. Trạng thái phòng nằm trong bộ nhớ máy chủ nên không thể khôi phục phòng đã đóng hoặc đã mất khi Render khởi động lại.
 
 **Chơi nhanh** và **Chơi tại máy** vẫn dùng luật chơi cục bộ.
 

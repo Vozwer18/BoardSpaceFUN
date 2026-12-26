@@ -1,10 +1,5 @@
 const { createPool } = require("mysql2/promise");
-const {
-  randomBytes,
-  scrypt,
-  timingSafeEqual,
-  createHash,
-} = require("node:crypto");
+const { randomBytes, scrypt, timingSafeEqual } = require("node:crypto");
 const derive = require("node:util").promisify(scrypt);
 
 function mysqlOptions(url) {
@@ -40,7 +35,13 @@ const keyFor = (password, salt) =>
     p: 3,
     maxmem: 64 * 1024 * 1024,
   });
-const digest = (token) => createHash("sha256").update(token).digest();
+const {
+  idleSeconds,
+  validSession,
+  remainingMs,
+  sessionToken,
+  digest,
+} = require("./session.cjs");
 const fields = "a.player_id AS id,a.username,p.display_name AS name,a.avatar";
 const users = "accounts a JOIN players p USING(player_id)";
 
@@ -78,7 +79,7 @@ function createAccounts(url) {
     attempts.set(ip, count);
     return count > 60 || deriving >= 6;
   }
-  async function request(req, res, invitable) {
+  async function request(req, res, games) {
     const reply = (status, body) =>
       res
         .writeHead(status, {
@@ -87,9 +88,17 @@ function createAccounts(url) {
         })
         .end(JSON.stringify(body));
     const route = req.url.slice("/api/".length);
-    const token = req.headers.cookie?.match(
-      /(?:^|;\s*)bsf_session=([a-f0-9]{64})(?:;|$)/,
-    )?.[1];
+    const token = sessionToken(req);
+    const key = token && digest(token).toString("hex");
+    const invitable = games?.invitable;
+    function roomHeader(id) {
+      const seat = games?.recovery(id);
+      if (seat)
+        res.setHeader(
+          seat.connected ? "X-Active-Room" : "X-Resume-Room",
+          seat.code,
+        );
+    }
     const secure =
       req.socket.encrypted ||
       req.headers["x-forwarded-proto"] === "https" ||
@@ -100,7 +109,7 @@ function createAccounts(url) {
         "bsf_session=" +
           value +
           "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" +
-          (value ? 604800 : 0) +
+          (value ? idleSeconds : 0) +
           (secure ? "; Secure" : ""),
       );
     try {
@@ -110,15 +119,15 @@ function createAccounts(url) {
       if (route === "social" && req.method === "GET")
         return await service(req, route, null, reply, invitable);
       if (route === "session" && req.method === "GET") {
-        const [rows] = await pool.execute(
-          "SELECT " +
-            fields +
-            " FROM " +
-            users +
-            " JOIN account_sessions s ON s.player_id=a.player_id WHERE s.token_hash=? AND s.expires_at>NOW()",
+        const [[row]] = await pool.execute(
+          `SELECT ${fields},${remainingMs} AS ttl FROM ${users} JOIN account_sessions s ON s.player_id=a.player_id WHERE ${validSession}`,
           [digest(token)],
         );
-        return reply(200, rows[0] || null);
+        if (!row) return reply(200, null);
+        const { ttl, ...profile } = row;
+        res.setHeader("X-Session-Ms", String(ttl));
+        roomHeader(profile.id);
+        return reply(200, profile);
       }
       if (
         req.method !== "POST" ||
@@ -126,6 +135,7 @@ function createAccounts(url) {
           "register",
           "login",
           "logout",
+          "activity",
           "profile",
           "gift",
           "friend",
@@ -151,6 +161,19 @@ function createAccounts(url) {
       } catch {
         return reply(400, { error: "invalid" });
       }
+      // Only deliberate input extends a session. Read-only requests, including
+      // social polling and reconnects, never slide the deadline.
+      if (["activity", "profile", "friend", "invite", "gift"].includes(route)) {
+        if (!token) return reply(401, { error: "expired" });
+        const [updated] = await pool.execute(
+          `UPDATE account_sessions s SET expires_at=NOW()+INTERVAL ${idleSeconds} SECOND WHERE ${validSession}`,
+          [digest(token)],
+        );
+        if (!updated.affectedRows) return reply(401, { error: "expired" });
+        cookie(token);
+        games?.activity(key);
+        if (route === "activity") return reply(200, null);
+      }
       if (["gift", "friend", "invite"].includes(route)) {
         if (route !== "gift" && limited(req))
           return reply(429, { error: "busy" });
@@ -162,6 +185,7 @@ function createAccounts(url) {
             "DELETE FROM account_sessions WHERE token_hash=?",
             [digest(token)],
           );
+        if (key) games?.revoke(key);
         cookie("");
         return reply(200, null);
       }
@@ -180,7 +204,8 @@ function createAccounts(url) {
         const [result] = await pool.execute(
           "UPDATE " +
             users +
-            " JOIN account_sessions s ON s.player_id=a.player_id SET p.display_name=?,a.avatar=? WHERE s.token_hash=? AND s.expires_at>NOW()",
+            " JOIN account_sessions s ON s.player_id=a.player_id SET p.display_name=?,a.avatar=? WHERE " +
+            validSession,
           [name.trim(), avatar, digest(token)],
         );
         if (!result.affectedRows) return reply(401, { error: "expired" });
@@ -247,7 +272,7 @@ function createAccounts(url) {
           "DELETE FROM account_sessions WHERE expires_at<=NOW() LIMIT 100",
         );
         await db.execute(
-          "INSERT INTO account_sessions(token_hash,player_id,expires_at) VALUES(?,?,NOW()+INTERVAL 7 DAY)",
+          `INSERT INTO account_sessions(token_hash,player_id,expires_at) VALUES(?,?,NOW()+INTERVAL ${idleSeconds} SECOND)`,
           [digest(next), account.id],
         );
         await db.execute("INSERT IGNORE INTO wallets(player_id) VALUES(?)", [
@@ -256,6 +281,8 @@ function createAccounts(url) {
         const { id, username: handle, name, avatar } = account;
         return { id, username: handle, name, avatar };
       });
+      if (key) games?.rotate(key, profile.id, digest(next).toString("hex"));
+      roomHeader(profile.id);
       cookie(next);
       return reply(registration ? 201 : 200, profile);
     } catch (error) {

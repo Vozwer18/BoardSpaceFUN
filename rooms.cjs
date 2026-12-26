@@ -75,9 +75,63 @@ function send(ws, msg) {
   if (ws.bufferedAmount > 512 * 1024) return ws.terminate();
   ws.send(JSON.stringify(msg));
 }
-function createRooms({ graceMs = 90000, settle } = {}) {
+const { idleSeconds } = require("./session.cjs");
+function createRooms({
+  idleMs = idleSeconds * 1000,
+  graceMs = idleMs,
+  settle,
+} = {}) {
   const rooms = new Map();
   const reserved = new Set();
+  // A socket closing does not start a new idle window. Keep the same
+  // deadline across reconnects, including repeated network failures.
+  function expire(room, p) {
+    const ws = p.ws;
+    p.ws = null;
+    ws?.close(4015);
+    remove(room, p);
+  }
+  function arm(room, p, until) {
+    clearTimeout(p.timer);
+    p.until = until;
+    p.timer = setTimeout(
+      () => expire(room, p),
+      Math.max(0, until - Date.now()),
+    );
+    p.timer.unref();
+  }
+  function* seatsFor(key) {
+    if (!key) return;
+    for (const room of rooms.values())
+      for (const p of room.seats)
+        if (p && !p.bot && p.sessionKey === key) yield [room, p];
+  }
+  function activity(key) {
+    for (const [room, p] of seatsFor(key))
+      if (p.ws && p.until > Date.now()) arm(room, p, Date.now() + idleMs);
+  }
+  function rotate(key, id, nextKey) {
+    for (const [room, p] of seatsFor(key)) {
+      if (!nextKey || p.playerId !== id || p.until <= Date.now()) {
+        expire(room, p);
+        continue;
+      }
+      // Re-authentication as the same player keeps the existing seat.
+      p.sessionKey = nextKey;
+      arm(room, p, Date.now() + idleMs);
+    }
+  }
+  function recovery(id) {
+    if (!id) return;
+    let best;
+    for (const room of rooms.values())
+      for (const p of room.seats) {
+        if (p?.playerId !== id || p.bot || p.until <= Date.now()) continue;
+        if (!best || p.until > best.until)
+          best = { code: room.code, connected: !!p.ws, until: p.until };
+      }
+    return best;
+  }
   // Only publish the table summary. Never pass seats, tokens or cards to the directory.
   function tables(game = "sam") {
     const list = [];
@@ -323,13 +377,26 @@ function createRooms({ graceMs = 90000, settle } = {}) {
       messages = 0;
     const reject = (reason) => send(ws, { type: "error", reason });
     function enter(msg) {
-      if (msg.type === "resume") {
+      const returning = msg.type === "resume" || msg.type === "recover";
+      if (returning) {
         room = rooms.get(msg.code);
-        p = find(room, msg.token);
+        // A signed-in player can recover without browser storage. Guest
+        // seats always require their randomly generated private token.
+        p =
+          msg.type === "recover"
+            ? identity?.id &&
+              room?.seats.find((q) => q?.playerId === identity.id && !q.bot)
+            : find(room, msg.token);
         if (!p || p.bot || (p.playerId && identity?.id !== p.playerId))
           return ws.close(4004);
-        clearTimeout(p.timer);
-        p.ws?.close(4009);
+        if (p.until <= Date.now()) {
+          expire(room, p);
+          return ws.close(4015);
+        }
+        if (msg.passive && p.ws?.readyState === 1) return ws.close(4009);
+        const old = p.ws;
+        p.ws = null;
+        old?.close(4009);
         p.audio?.close(4004);
       } else {
         if (typeof msg.name !== "string") return ws.close(4000);
@@ -379,6 +446,11 @@ function createRooms({ graceMs = 90000, settle } = {}) {
           if (!room) return ws.close(4004);
           if (room.game && !cardGame(room.settings)) return ws.close(4005);
         } else return ws.close(4000);
+        if (
+          identity &&
+          room.seats.some((q) => q?.playerId === identity.id && !q.bot)
+        )
+          return ws.close(4009);
         const i = room.seats.indexOf(null);
         if (i < 0) return ws.close(4006);
         if (paid(room)) {
@@ -416,7 +488,20 @@ function createRooms({ graceMs = 90000, settle } = {}) {
       }
       clearTimeout(handshake);
       p.ws = ws;
-      send(ws, { type: "welcome", code: room.code, token: p.token });
+      if (p.playerId) p.sessionKey = identity.sessionKey;
+      const until = Math.min(
+        p.until ?? Date.now() + idleMs,
+        identity?.expiresAt ?? Infinity,
+      );
+      arm(room, p, until);
+      if (returning) room.game?.resume(room.seats.indexOf(p));
+      send(ws, {
+        type: "welcome",
+        code: room.code,
+        token: p.token,
+        playerId: p.playerId,
+        remaining: until - Date.now(),
+      });
       lobby(room);
       if (room.game) send(ws, room.game.snapshot(room.seats.indexOf(p)));
     }
@@ -435,6 +520,9 @@ function createRooms({ graceMs = 90000, settle } = {}) {
     function handle(msg) {
       if (!p) return enter(msg);
       if (p.ws !== ws) return;
+      if (p.until <= Date.now()) return expire(room, p);
+      if (!p.playerId) arm(room, p, Date.now() + idleMs);
+      if (msg.type === "activity") return;
       if (msg.type === "leave") {
         p.ws = null;
         remove(room, p);
@@ -604,8 +692,7 @@ function createRooms({ graceMs = 90000, settle } = {}) {
       if (p?.ws !== ws) return;
       p.ws = null;
       p.audio?.close(4004);
-      p.timer = setTimeout(() => remove(room, p), graceMs);
-      p.timer.unref();
+      arm(room, p, Math.min(p.until, Date.now() + graceMs));
       lobby(room);
     });
   }
@@ -627,6 +714,16 @@ function createRooms({ graceMs = 90000, settle } = {}) {
     }
     rooms.clear();
   }
-  return { connect, audio, close, invitable, tables };
+  return {
+    connect,
+    audio,
+    close,
+    invitable,
+    tables,
+    recovery,
+    activity,
+    rotate,
+    revoke: (key) => rotate(key),
+  };
 }
 module.exports = { createRooms };

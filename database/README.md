@@ -36,13 +36,14 @@ Các script tạo bảng còn thiếu và giữ dữ liệu đã có. Nếu trư
 
 ## API tài khoản
 
-Các POST dùng JSON với Content-Type application/json. Username dài 3–16 ký tự ASCII gồm chữ, số và dấu gạch dưới, không phân biệt hoa thường. Mật khẩu dài 8–128 ký tự. Máy chủ dùng scrypt, salt riêng và cookie HttpOnly có hạn 7 ngày.
+Các POST dùng JSON với Content-Type application/json. Username dài 3–16 ký tự ASCII gồm chữ, số và dấu gạch dưới, không phân biệt hoa thường. Mật khẩu dài 8–128 ký tự. Máy chủ dùng scrypt, salt riêng và cookie HttpOnly. Phiên hết hạn sau 30 phút không thao tác. Thời hạn lưu ở `account_sessions.expires_at` và trên cookie, không cần đổi schema. Khi nâng cấp từ bản dùng phiên 7 ngày, người chơi cần đăng nhập lại một lần.
 
 | Endpoint | Dữ liệu và kết quả |
 |---|---|
 | POST /api/register | `{"username":"player01","password":"example-only"}` → 201 và đăng nhập. Tên đã có trả 409 |
 | POST /api/login | Cùng định dạng → 200 hoặc 401 |
-| GET /api/session | Trả id, username, name, avatar hoặc null |
+| GET /api/session | Trả id, username, name, avatar hoặc null. Header `X-Session-Ms` cho biết thời gian còn lại. Nếu có ghế, `X-Resume-Room` hoặc `X-Active-Room` cho biết mã phòng đã ngắt kết nối hoặc vẫn đang mở |
+| POST /api/activity | `{}` → gia hạn phiên còn hiệu lực khi có thao tác. Phiên hết hạn trả 401. Các yêu cầu GET không gia hạn phiên |
 | POST /api/profile | `{"name":"Minh","avatar":7}` → tên hiển thị và avatar. Chỉ số từ -1 tới 15 |
 | POST /api/logout | `{}` → xóa phiên hiện tại |
 | GET /api/social | Số dư, danh sách bạn, yêu cầu và lời mời còn hiệu lực |

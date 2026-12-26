@@ -113,9 +113,7 @@ const social = (() => {
       }
     } catch (e) {
       if (version === epoch && e.message === "expired") {
-        state = null;
-        paint();
-        clearInterval(poll);
+        presence.expire();
       }
     }
   }

@@ -66,8 +66,7 @@ function createServer(options) {
           "Cache-Control": "no-store",
         })
         .end(JSON.stringify(games.tables(req.url.split("/")[2])));
-    if (req.url.startsWith("/api/"))
-      return accounts.request(req, res, games.invitable);
+    if (req.url.startsWith("/api/")) return accounts.request(req, res, games);
     serve(req, res);
   });
   const rooms = new Map();
