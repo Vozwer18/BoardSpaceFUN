@@ -1483,5 +1483,136 @@ async function suite() {
     g.clear(wind);
     assert.equal(g.rollOptions(a).length, 1);
   }
+  // Only ownership changes count. All board sizes use the same targets as settlement.
+  vi = true;
+  for (count of [4, 5, 6]) {
+    resetSeats();
+    for (map of [0, 1, 2, 3]) {
+      const g = (match = new Match()),
+        [p, q] = g.players;
+      g.wins = { triple: false, line: true, resort: map !== 2 };
+      const goal = winTargets();
+      for (const [i, c] of g.lines[0].entries()) {
+        const notes = g.acquire(p, c, 0).map((f) => f());
+        const line = notes.find((text) => text.includes("Cạnh 1 ·"));
+        assert.equal(!!line, (i + 1) * 2 > g.lines[0].length);
+        if (line) assert(line.includes(i + 1 + "/" + g.lines[0].length));
+        assert.deepEqual(g.transfer(c, p), []);
+      }
+      assert.equal(g.completedLines(p), 1);
+      assert.equal(g.monopoly(p), count === 6 ? undefined : "line");
+      const stations = g.tiles
+        .filter((c) => c.type === "resort")
+        .slice(0, goal.resort);
+      for (const [i, c] of stations.entries()) {
+        const notes = g.acquire(q, c, 0).map((f) => f());
+        if (map === 2) assert.deepEqual(notes, []);
+        else {
+          assert.equal(notes.length, 1);
+          assert(notes[0].includes(i + 1 + "/" + goal.resort + " resort"));
+          assert.equal(
+            notes[0].includes("Còn 1 resort"),
+            i === goal.resort - 2,
+          );
+        }
+      }
+      const sets = (match = new Match()),
+        buyer = sets.players[0];
+      sets.wins = { triple: true };
+      let groups = 0;
+      for (const group of sets.groups.slice(0, goal.triple)) {
+        for (const c of group.slice(0, -1))
+          assert.deepEqual(sets.acquire(buyer, c, 0), []);
+        const last = group.at(-1);
+        const [note] = sets.acquire(buyer, last, 0);
+        assert(note().includes(++groups + "/" + goal.triple + " bộ độc quyền"));
+        assert.equal(note().includes("Còn 1 bộ"), groups === goal.triple - 1);
+        sets.clear(last);
+        assert.equal(sets.acquire(buyer, last, 0)[0](), note());
+      }
+      assert.equal(sets.monopoly(buyer), "triple");
+      sets.wins = {};
+      const resort = sets.tiles.find((c) => c.type === "resort");
+      assert.deepEqual(sets.acquire(buyer, resort, 0), []);
+    }
+  }
+  map = 0;
+  count = 4;
+  resetSeats();
+  {
+    const g = (match = new Match()),
+      [p, q] = g.players;
+    const notes = [];
+    g.paint = () => {
+      if (g.bulletin) notes.push(g.bulletin);
+    };
+    g.ask = async (_, title, choices) => choices[0][1];
+    const [a, b, c] = g.lines[0];
+    for (const tile of [a, b, c]) await g.property(p, tile);
+    assert.equal(notes.length, 1);
+    assert.equal(notes[0].kind, "monopoly");
+    assert(notes[0].lines[0]().includes("1/3"));
+    await g.property(p, c);
+    assert.equal(notes.length, 1);
+    g.transfer(c, q);
+    g.ask = async () => true;
+    await g.buyout(p, c);
+    assert.equal(notes.at(-1).kind, "monopoly");
+    assert.equal(notes.length, 2);
+    g.transfer(c, q);
+    g.ask = async () => c;
+    await applyCard(g, p, "buy");
+    assert.equal(notes.at(-1).kind, "chance");
+    assert(notes.at(-1).lines.some((f) => f().includes("1/3")));
+    g.transfer(c, q);
+    g.ask = async (player) => (player === p ? 20 : 0);
+    await g.auction(c);
+    assert.equal(notes.at(-1).kind, "auction");
+    assert(notes.at(-1).lines.some((f) => f().includes("1/3")));
+    assert(!g.bulletin);
+  }
+  map = 2;
+  {
+    const g = (match = new Match()),
+      [p, q] = g.players;
+    const seen = [];
+    g.paint = () => {
+      if (g.impact) seen.push(g.impact);
+    };
+    g.ask = async () => q;
+    p.pos = 28;
+    p.trail = [27];
+    g.tiles[p.pos].trap = true;
+    const moneyBefore = p.cash;
+    await g.land(p);
+    assert.equal(seen[0].kind, "portal");
+    assert.deepEqual(seen[0].tiles, [28, g.jailIndex]);
+    assert.equal(p.pos, g.jailIndex);
+    assert(p.detained && !g.tiles[28].trap && !g.impact);
+    assert.deepEqual(p.trail, []);
+    assert.equal(p.cash, moneyBefore);
+    assert.equal(p.laps, 0);
+    q.pos = 3;
+    const tile = g.tiles[3];
+    g.acquire(q, tile, 0);
+    tile.trap = tile.guarded = true;
+    g.ask = async () => null;
+    await g.land(q);
+    assert(!tile.trap && !tile.guarded && !q.detained);
+    assert.equal(seen.length, 1);
+    tile.trap = true;
+    q.escape = 1;
+    await g.land(q);
+    assert(!q.detained && !q.escape && q.pos === g.jailIndex);
+    assert.equal(seen.length, 2);
+    g.ask = async () => q;
+    await applyCard(g, p, "freeze");
+    assert.equal(seen[2].kind, "freeze");
+    assert.equal(seen[2].player, q.i);
+    assert.deepEqual(seen[2].tiles, [q.pos]);
+    assert(!g.impact && q.skip === 1 && q.frozen === 1 && !p.frozen);
+    await g.takeTurn(q);
+    assert(!q.frozen && !q.skip);
+  }
   console.log(num, "card scenarios and 100 simulated matches passed");
 }

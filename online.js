@@ -550,6 +550,7 @@ const online = (() => {
       "wins",
     ])
       g[key] = data[key];
+    if (g.impact?.duration) g.impact.start = Date.now() - g.impact.elapsed;
     g.motion = null;
     g.end = Date.now() + data.remaining;
     g.deadline = data.deadline === null ? null : Date.now() + data.deadline;

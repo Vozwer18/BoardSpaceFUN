@@ -1031,9 +1031,10 @@ function confirmEnd() {
   );
 }
 Object.assign(Match.prototype, {
-  position(p) {
-    const c = this.tiles[p.pos],
-      group = this.alive.filter((q) => q.pos === p.pos);
+  position(p, portal) {
+    const pos = (q) => (portal?.player === q.i ? portal.tile : q.pos);
+    const c = this.tiles[pos(p)],
+      group = this.alive.filter((q) => pos(q) === c.i);
     const { x, z } = projectLot(c);
     const s = plotWidth() * 0.128;
     return {
@@ -1044,16 +1045,23 @@ Object.assign(Match.prototype, {
           Math.min(4, 13 / group.length) *
           s,
       z: z + 1.2 * s,
-      scale: s * Math.min(1, 2.1 / group.length + 0.16),
+      scale:
+        s *
+        Math.min(1, 2.1 / group.length + 0.16) *
+        (portal?.player === p.i ? portal.size : 1),
     };
   },
-  drawTokens() {
-    if (window.models) return window.models.draw(this);
+  drawTokens(portal) {
+    if (window.models) return window.models.draw(this, portal);
     for (const p of this.alive) {
       const el = $("#pawn" + p.i);
       if (!el) continue;
-      const { x, z } = this.position(p);
+      const { x, z } = this.position(p, portal);
       el.style.cssText = toScreen(x, z) + "border-color:" + colors[p.i];
+      if (portal?.player === p.i) {
+        el.style.scale = portal.size;
+        el.style.transformOrigin = "50% 89%";
+      }
       if (this.motion?.p === p) {
         const from = projectLot(this.motion.from),
           to = projectLot(this.motion.to),
@@ -1267,6 +1275,7 @@ Object.assign(Match.prototype, {
           btn(
             face(a.avatarId) +
               "<div><strong>" +
+              (a.frozen && !a.out ? "❄ " : "") +
               (a.detained ? "🔒 " : a.pendingTrip ? "✈️ " : "") +
               a.name() +
               (this.remote && a.i === this.me ? t(" · You", " · Bạn") : "") +
@@ -1286,6 +1295,7 @@ Object.assign(Match.prototype, {
               (a === p ? "current" : "") +
               " seat" +
               a.i +
+              (a.frozen && !a.out ? " frozen" : "") +
               (a.disconnected ? " disconnected" : ""),
           ),
         )
@@ -1380,7 +1390,7 @@ Object.assign(Match.prototype, {
 });
 function resultNotice({ kind, title, lines }) {
   return `<div class="fortuneOverlay" role="status" aria-live="polite"><section class="fortuneCard outcome ${kind}">
-   ${kind === "event" ? '<svg class="trophy" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#804214" stroke-width="3" stroke-linejoin="round"><path d="M22 14H5q0 22 21 22m16-22h17q0 22-21 22" fill="none" stroke="#db8d0a" stroke-width="5"/><path fill="#ffb51c" d="M28 35h8v16l10 3v5H18v-5l10-3z"/><path fill="#ffdb4e" d="M15 8h34q-1 32-17 32T15 8Z"/></g><path fill="#fc8900" d="m32 12 3 7 8 1-6 6 1 8-6-4-6 4 1-8-6-6 8-1Z"/></svg>' : kind === "auction" ? '<svg class="gavel" viewBox="0 0 48 48" aria-hidden="true"><path d="M7 41h21M9 36h17M17 19l20 17" stroke="#834315" stroke-width="6" stroke-linecap="round"/><g transform="rotate(40 18 17)" fill="#a35a20" stroke="#66350f" stroke-width="1.5"><rect x="9" y="5" width="18" height="24" rx="4"/><rect x="5" y="3" width="26" height="6" rx="2" fill="#f6b43f"/><rect x="5" y="25" width="26" height="6" rx="2" fill="#f6b43f"/></g></svg>' : chanceIcon}
+   ${kind === "event" || kind === "monopoly" ? '<svg class="trophy" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#804214" stroke-width="3" stroke-linejoin="round"><path d="M22 14H5q0 22 21 22m16-22h17q0 22-21 22" fill="none" stroke="#db8d0a" stroke-width="5"/><path fill="#ffb51c" d="M28 35h8v16l10 3v5H18v-5l10-3z"/><path fill="#ffdb4e" d="M15 8h34q-1 32-17 32T15 8Z"/></g><path fill="#fc8900" d="m32 12 3 7 8 1-6 6 1 8-6-4-6 4 1-8-6-6 8-1Z"/></svg>' : kind === "auction" ? '<svg class="gavel" viewBox="0 0 48 48" aria-hidden="true"><path d="M7 41h21M9 36h17M17 19l20 17" stroke="#834315" stroke-width="6" stroke-linecap="round"/><g transform="rotate(40 18 17)" fill="#a35a20" stroke="#66350f" stroke-width="1.5"><rect x="9" y="5" width="18" height="24" rx="4"/><rect x="5" y="3" width="26" height="6" rx="2" fill="#f6b43f"/><rect x="5" y="25" width="26" height="6" rx="2" fill="#f6b43f"/></g></svg>' : chanceIcon}
    <h3>${title()}</h3>
    ${lines.map((f) => "<p>" + f() + "</p>").join("")}
    </section></div>`;

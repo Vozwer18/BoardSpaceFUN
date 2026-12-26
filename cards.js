@@ -528,7 +528,7 @@ async function resolveCard(g, p, key, report) {
           " +" +
           money(price),
       );
-      g.transfer(c, p);
+      g.transfer(c, p, report);
       sfx.play("purchase");
       break;
     }
@@ -545,7 +545,7 @@ async function resolveCard(g, p, key, report) {
         const q = await opponent();
         if (q) {
           const value = assetValue(c);
-          g.transfer(c, q);
+          g.transfer(c, q, report);
           report(
             () =>
               title() +
@@ -610,9 +610,22 @@ async function resolveCard(g, p, key, report) {
     case "accuse": {
       const q = await opponent();
       if (q) {
-        report(() => p.name() + " · " + title() + " → " + q.name());
-        if (key === "freeze") q.skip++;
-        else await g.jail(q);
+        report(
+          () =>
+            p.name() +
+            " · " +
+            title() +
+            " → " +
+            q.name() +
+            (key === "freeze"
+              ? t(" · Misses one turn", " · Mất một lượt")
+              : ""),
+        );
+        if (key === "freeze") {
+          q.skip++;
+          q.frozen++;
+          await g.spell("freeze", q, [q.pos], 1700);
+        } else await g.jail(q);
       }
       break;
     }

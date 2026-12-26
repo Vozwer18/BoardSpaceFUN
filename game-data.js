@@ -10,6 +10,7 @@ function playerStats(cash) {
     pos: 0,
     laps: 0,
     skip: 0,
+    frozen: 0,
     detained: false,
     jailTurns: 0,
     pendingTrip: null,

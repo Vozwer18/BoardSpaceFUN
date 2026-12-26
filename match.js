@@ -802,6 +802,15 @@ class Match {
     p.trail = [];
     await this.hop(p, i);
   }
+  async spell(kind, p, tiles, duration) {
+    this.impact = { kind, player: p.i, tiles, duration, start: Date.now() };
+    try {
+      this.paint();
+      await this.wait(duration, false);
+    } finally {
+      this.impact = null;
+    }
+  }
   async jail(p) {
     this.destination = null;
     if (p.pos !== this.jailIndex) await this.jump(p, this.jailIndex);
@@ -959,7 +968,88 @@ class Match {
     c.level = 0;
     c.off = 0;
   }
-  transfer(c, p) {
+  // Compute only milestones changed by this deed, using the same rows and
+  // thresholds as settlement. Capture the counts before writing the log.
+  monopolyProgress(c, p) {
+    const goal = winTargets();
+    const lines = [];
+    const won = this.monopoly(p);
+    const progress = (key, n, label) => {
+      const remaining = goal[key] - n;
+      let hint;
+      if (remaining <= 0) hint = L("Goal reached!", "Đã đạt mục tiêu!");
+      else if (!won && remaining === 1)
+        hint =
+          key === "triple"
+            ? L("One set from victory!", "Còn 1 bộ nữa để thắng!")
+            : L("One resort from victory!", "Còn 1 resort nữa để thắng!");
+      else if (!won && n >= 2)
+        hint = L("Closing in on victory!", "Đang tiến gần đến chiến thắng!");
+      lines.push(
+        () =>
+          p.name() +
+          " · " +
+          n +
+          "/" +
+          goal[key] +
+          " " +
+          label() +
+          (hint ? " · " + hint() : ""),
+      );
+    };
+    if (c.type === "resort" && this.wins.resort)
+      progress("resort", this.resorts(p), L("resorts", "resort"));
+    if (c.type !== "city") return lines;
+    if (this.wins.triple && this.monopolyGroup(c))
+      progress("triple", this.completed(p), L("color sets", "bộ độc quyền"));
+    if (!this.wins.line) return lines;
+    const complete = this.completedLines(p);
+    for (const edge of c.edges) {
+      const row = this.lines[edge];
+      const owned = row.filter((lot) => lot.owner === p).length;
+      if (owned * 2 <= row.length) continue;
+      const left = row.length - owned;
+      const detail = () => {
+        if (!left)
+          return (
+            t("Sides completed ", "Đã độc quyền ") +
+            complete +
+            "/" +
+            goal.line +
+            t("", " cạnh")
+          );
+        if (!won && left === 1 && complete + 1 === goal.line)
+          return t("One city from victory!", "Còn 1 ô nữa để thắng!");
+        return (
+          t("Need ", "Còn ") +
+          left +
+          t(" to complete this side", " ô để độc quyền cạnh này")
+        );
+      };
+      lines.push(
+        () =>
+          p.name() +
+          t(" · Side ", " · Cạnh ") +
+          (edge + 1) +
+          " · " +
+          owned +
+          "/" +
+          row.length +
+          t(" cities · ", " thành phố · ") +
+          detail(),
+      );
+    }
+    return lines;
+  }
+  async showProgress(lines) {
+    if (lines.length)
+      await this.announce(
+        "monopoly",
+        L("Monopoly progress", "Tiến độ độc quyền"),
+        lines,
+      );
+  }
+  transfer(c, p, report = (f) => this.log(f)) {
     const changed = c.owner !== p;
     if (changed) {
       this.releasePowers(c);
@@ -982,10 +1072,14 @@ class Match {
     }
     if (map === 2 && c.type === "resort" && c.stone === 5)
       c.nextCurseLap = p.laps + 2;
+    if (!changed) return [];
+    const lines = this.monopolyProgress(c, p);
+    lines.forEach(report);
+    return lines;
   }
   acquire(p, c, cost) {
     this.changeCash(p, -cost);
-    this.transfer(c, p);
+    const lines = this.transfer(c, p);
     c.level = 0;
     c.off = 0;
     if (map === 2 && c.type === "resort") {
@@ -995,6 +1089,7 @@ class Match {
       this.log(
         () => p.name() + t(" bought ", " mua ") + c.name() + " −" + money(cost),
       );
+    return lines;
   }
   monopolyGroup(c, owner = c.owner) {
     return (
@@ -1093,8 +1188,9 @@ class Match {
       if (!selected) return;
       const { level, cost } = selected;
       if (!(await this.raiseFunds(p, cost, c.name, true, c))) return;
+      let progress;
       if (buying) {
-        this.acquire(p, c, cost);
+        progress = this.acquire(p, c, cost);
         if (map === 2 && c.type === "resort")
           await this.chooseSites(p, c.stone);
       } else this.changeCash(p, -cost);
@@ -1111,6 +1207,7 @@ class Match {
             " −" +
             money(cost),
         );
+      if (buying) await this.showProgress(progress);
     } else if (c.owner && c.owner !== p) {
       if (allied(p, c.owner))
         return this.log(
@@ -1192,7 +1289,7 @@ class Match {
       return;
     this.changeCash(p, -price);
     this.changeCash(seller, price);
-    this.transfer(c, p);
+    const progress = this.transfer(c, p);
     sfx.play("purchase");
     this.log(
       () =>
@@ -1206,6 +1303,7 @@ class Match {
         " +" +
         money(price),
     );
+    await this.showProgress(progress);
   }
   eventSites(p) {
     return this.owned(p).filter((c) => c.type === "city");
@@ -1329,8 +1427,23 @@ class Match {
     if (c.trap) {
       delete c.trap;
       if (c.guarded && this.blocked(c)) return this.property(p, c);
-      this.log(cardNames.trap);
-      return this.jail(p);
+      this.log(
+        () =>
+          p.name() +
+          " · " +
+          cardNames.trap() +
+          " · " +
+          c.name() +
+          " → " +
+          jailName(),
+      );
+      await this.spell("portal", p, [c.i, this.jailIndex], 2200);
+      // The portals replace the normal hop. No lap bonus or intermediate tiles.
+      p.trail = [];
+      p.pos = this.jailIndex;
+      await this.jail(p);
+      this.paint();
+      return;
     }
     if (c.price) return this.property(p, c);
     switch (c.type) {
@@ -1529,10 +1642,11 @@ class Match {
       this.paint();
       await this.wait(210);
     }
+    let progress = [];
     if (high) {
       if (seller) this.changeCash(seller, bid);
       this.changeCash(high, -bid);
-      this.transfer(c, high);
+      progress = this.transfer(c, high);
       if (map === 2 && c.type === "resort")
         await this.chooseSites(high, c.stone);
       sfx.play("purchase");
@@ -1557,6 +1671,7 @@ class Match {
               t(" won for ", " trúng đấu giá với giá ") +
               money(bid)
           : L("No bids", "Không ai trả giá"),
+        ...progress,
       ],
     );
     return high;
@@ -1609,7 +1724,15 @@ class Match {
     if (p.skip) {
       if (p.detained) p.jailTurns++;
       p.skip--;
-      this.log(() => p.name() + t(" skips a turn", " mất lượt"));
+      const frozen = p.frozen > 0;
+      if (frozen) p.frozen--;
+      this.log(
+        () =>
+          p.name() +
+          (frozen
+            ? t(" · Frozen · Misses a turn", " · Đóng băng · Mất một lượt")
+            : t(" skips a turn", " mất lượt")),
+      );
       this.paint();
       await this.wait(650);
       return;

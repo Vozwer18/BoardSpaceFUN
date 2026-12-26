@@ -244,7 +244,7 @@ if (
     pawns = [];
     canvas.remove();
   }
-  function draw(g) {
+  function draw(g, portal) {
     cancelAnimationFrame(frame);
     const motion = g.motion,
       u = motion
@@ -253,7 +253,7 @@ if (
     for (const p of g.alive) {
       const obj = pawns[p.i];
       if (!obj) continue;
-      const { x, z, scale } = g.position(p),
+      const { x, z, scale } = g.position(p, portal),
         moving = motion?.p === p;
       const from = moving ? projectLot(motion.from) : null;
       const dx = moving ? (1 - u) * (from.x - x) : 0;

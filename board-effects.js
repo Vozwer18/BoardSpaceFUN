@@ -12,8 +12,11 @@ function boardEffects(game) {
     ? [game.event]
     : game.impact.tiles.map((i) => game.tiles[i]);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const start = performance.now();
-  const duration = event ? 2400 : 1600;
+  const spell = game.impact?.duration ? game.impact : null;
+  const player = spell && game.players.find((p) => p.i === spell.player);
+  const start =
+    performance.now() - (spell ? Math.max(0, Date.now() - spell.start) : 0);
+  const duration = spell?.duration ?? (event ? 2400 : 1600);
   if (kind === "quake" && !reduced) stage.classList.add("quakeShake");
   function disc(x, y, r, color) {
     ctx.fillStyle = color;
@@ -187,10 +190,116 @@ function boardEffects(game) {
       );
     }
   }
-  const draw = { fire: flame, power, quake };
+  const tau = Math.PI * 2;
+  const clamp = (n) => Math.min(1, Math.max(0, n));
+  function ring(radius, width, color, start = 0, sweep = tau) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, start, start + sweep);
+    ctx.stroke();
+  }
+  function portal(t, exit) {
+    const hue = exit ? "#14f9fa" : "#d785ff";
+    const spin = (exit ? -1 : 1) * t;
+    glow(0, -8, 80, hue + "a0");
+    ctx.save();
+    ctx.scale(1, 0.54);
+    disc(0, 0, 43, "#210e58d0");
+    glow(0, 0, 41, exit ? "#3586ff" : "#9928fa");
+    ring(44, 8, "#35117c");
+    ring(44, 4, hue);
+    ring(40, 2, "#fff");
+    ring(57, 1.6, hue);
+    for (let i = 0; i < 12; i++) {
+      const a = spin * 1.8 + (i * tau) / 12;
+      ring(50, 3, "#fffceb", a, 0.28);
+      const x = 54 * Math.cos(a),
+        y = 54 * Math.sin(a);
+      line(x, y, x * 1.14, y * 1.14, 3, hue);
+      const r = 9 + 8 * (i % 4);
+      ring(r, 2.5, hue, -spin * 5 + (i * tau) / 3 + r * 0.1, 1.1);
+    }
+    ctx.restore();
+    for (let i = 0; i < 30; i++) {
+      const v = (i * 0.37 + t * 0.86) % 1,
+        u = exit ? v : 1 - v;
+      const a = i * 2.4 + spin * 4,
+        r = 30 + 12 * u;
+      const x = r * Math.sin(a),
+        y = r * 0.45 * Math.cos(a) - u * 95;
+      const size = 2.8 * Math.sin(Math.PI * v);
+      glow(x, y, 4 * size, hue + "dd");
+      disc(x, y, size, "white");
+    }
+  }
+  function frost(t) {
+    const rise = clamp(t * 3);
+    glow(0, -34, 85, "#3adfffbc");
+    ctx.save();
+    ctx.scale(1, rise);
+    // Layer transparent facets across the pawn, with spires on both sides.
+    for (const [x, y, w, h] of [
+      [-39, 0, 13, 52],
+      [35, 2, 16, 62],
+      [0, 7, 35, 93],
+    ]) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(x * 0.008);
+      const pts = [
+        [0, -h],
+        [w, -h * 0.72],
+        [w * 0.85, -6],
+        [0, 0],
+        [-w * 0.85, -6],
+        [-w, -h * 0.72],
+      ];
+      for (let i = 0; i < pts.length; i++) {
+        ctx.fillStyle = [
+          "#bdffffa8",
+          "#2ca3ff85",
+          "#2978cccd",
+          "#55defbab",
+          "#84edff63",
+          "#f3ffffa8",
+        ][i];
+        ctx.strokeStyle = "#e2ffffc7";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-w * 0.33, -h * 0.32);
+        ctx.lineTo(...pts[i]);
+        ctx.lineTo(...pts[(i + 1) % pts.length]);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+    for (let i = 0; i < 22; i++) {
+      const u = (i * 0.33 + t * 0.69) % 1;
+      const x = Math.sin(i * 7 + t) * 63,
+        y = -115 + u * 131;
+      disc(x, y, 2.4 * Math.sin(u * Math.PI), "#ffffff");
+    }
+    ctx.save();
+    ctx.translate(0, -99 * rise);
+    ctx.rotate(t * 0.62);
+    disc(0, 0, 19, "#076ad1");
+    ring(19, 2, "#9effff");
+    for (let i = 0; i < 6; i++) {
+      ctx.rotate(tau / 6);
+      line(0, 0, 0, 15, 2.5, "white");
+      for (const side of [-1, 1]) line(0, 8, 5 * side, 12, 2, "white");
+    }
+    ctx.restore();
+  }
+
+  const draw = { fire: flame, power, quake, portal, freeze: frost };
   function frame(now) {
     if (!canvas.isConnected) return;
-    const elapsed = now - start;
+    const elapsed = Math.max(0, now - start);
     if (elapsed >= duration) return canvas.remove();
     const bounds = canvas.getBoundingClientRect(),
       board = stage.getBoundingClientRect();
@@ -212,8 +321,21 @@ function boardEffects(game) {
     ctx.globalAlpha = reduced
       ? 1
       : Math.min(1, elapsed / 120, (duration - elapsed) / 180);
+    const phase = reduced ? 0.2 : clamp(elapsed / duration);
+    // Swap the rendered pawn between gates only while it is fully submerged.
+    // The match moves the actual player once the spell resolves.
+    if (kind === "portal" && !reduced) {
+      const size = clamp((Math.abs(phase - 0.5) - 0.05) * 4);
+      game.drawTokens({
+        player: player.i,
+        tile: targets[phase < 0.5 ? 0 : 1].i,
+        size,
+      });
+    }
     for (const tile of targets) {
-      const { x, z } = projectLot(tile);
+      const { x, z } = player
+        ? game.position(player, { player: player.i, tile: tile.i, size: 1 })
+        : projectLot(tile);
       ctx.save();
       ctx.translate(
         board.left - bounds.left + board.width * (0.5 + x / 100),
@@ -231,10 +353,10 @@ function boardEffects(game) {
         ctx.beginPath();
         ctx.arc(0, 0, 49 + 6 * Math.sin(t * 10), 0, 2 * Math.PI);
         ctx.stroke();
-      } else draw[kind](t);
+      } else draw[kind](t, tile === targets[1]);
       ctx.restore();
     }
     if (!reduced) requestAnimationFrame(frame);
   }
-  frame(start);
+  frame(performance.now());
 }
