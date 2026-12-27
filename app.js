@@ -19,12 +19,6 @@ const t = (a, b) => (vi ? b : a),
     '">' +
     label +
     "</button>",
-  cover = (id) =>
-    '<span class="cover" style="background-position:' +
-    ((id % 4) * 100) / 3 +
-    "% " +
-    (Math.floor(id / 4) * 100) / 3 +
-    '%"></span>',
   face = (id) =>
     id < 0
       ? '<span class="avatar blank">' + icon("user-round") + "</span>"
@@ -38,15 +32,6 @@ function pop(title, body) {
   modal.innerHTML =
     btn("×", "modal.close()", "close") + "<h1>" + title + "</h1>" + body;
   modal.showModal();
-}
-function soon(name) {
-  pop(
-    name,
-    "<p>" +
-      t("Coming soon", "Sắp ra mắt") +
-      "</p>" +
-      btn("OK", "modal.close()", "green"),
-  );
 }
 // Keep the dialogs inside the fullscreen element. On mobile browsers without
 // the API, the same layout still uses all available viewport space.
@@ -145,93 +130,35 @@ function header(game = false) {
         btn(face(pic) + player(), "profile()", "identity") +
         btn(edit(), "profile()"));
 }
-const games = [
-  "City Fortune",
-  "Chess",
-  "Checkers",
-  "Go",
-  "Solitaire",
-  "Hearts",
-  "Rummy",
-  "Crazy Eights",
-  "Dominoes",
-  "Dice Party",
-  "Four in a Row",
-  "Word Party",
-  "Sudoku",
-  "Tile Match",
-  "Sliding Puzzle",
-  "Logic Grid",
-];
-const names = [
-  "Cờ tỷ phú",
-  "Cờ vua",
-  "Cờ đam",
-  "Cờ vây",
-  "Xếp bài",
-  "Bài Hearts",
-  "Bài Rummy",
-  "Crazy Eights",
-  "Domino",
-  "Xúc xắc",
-  "Bốn hàng",
-  "Ghép chữ",
-  "Sudoku",
-  "Ghép hình",
-  "Trượt hình",
-  "Ô logic",
-];
 function catalog(query = "") {
-  let html = "";
   const norm = (s) =>
     s
       .toLowerCase()
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .replaceAll("đ", "d");
-  ["chess-pawn", "spade", "dices", "puzzle"].forEach((n, k) => {
-    let cards =
-      k === 1 && norm("Sâm lốc Sam Loc").includes(norm(query.trim()))
-        ? btn(
-            sam.cover() + "<small>Online</small>Sâm lốc",
-            "sam.menu('sam')",
-            "tile live",
-          )
-        : "";
-    if (k === 1 && norm("Phỏm Tá lả Phom").includes(norm(query.trim())))
-      cards += btn(
-        phomView.cover() + "<small>Online</small>Phỏm",
-        "sam.menu('phom')",
-        "tile live",
-      );
-    for (let i = k * 4; i < k * 4 + 4; i++)
-      if (norm(games[i] + " " + names[i]).includes(norm(query.trim())))
-        cards += btn(
-          cover(i) +
-            "<small>" +
-            (i ? t("Coming soon", "Sắp ra mắt") : t("Play demo", "Chơi thử")) +
-            "</small>" +
-            t(games[i], names[i]),
-          i ? "coming(" + i + ")" : "menu()",
-          "tile" + (i ? "" : " live"),
-        );
-    if (cards)
-      html +=
-        "<section><h2>" +
-        icon(n) +
-        t(
-          ["Board games", "Card games", "Casual games", "Puzzle games"][k],
-          ["Cờ bàn", "Trò chơi bài", "Giải trí", "Giải đố"][k],
-        ) +
-        '</h2><div class="grid">' +
-        cards +
-        "</div></section>";
-  });
+  const search = norm(query.trim());
+  const tile = (name, aliases, art, action) =>
+    norm(name + " " + aliases).includes(search)
+      ? btn(art + "<small>Online</small>" + name, action, "tile live")
+      : "";
+  const section = (symbol, title, tiles) =>
+    tiles
+      ? `<section><h2>${icon(symbol)}${title}</h2><div class="grid">${tiles}</div></section>`
+      : "";
+  const board = tile(
+    city(),
+    t("Cờ tỷ phú", "City Fortune"),
+    '<span class="cover cityCover"></span>',
+    "menu()",
+  );
+  const cards =
+    tile("Phỏm", "Tá lả", phomView.cover(), "sam.menu('phom')") +
+    tile("Sâm lốc", "", sam.cover(), "sam.menu('sam')");
   $("article").innerHTML =
-    html || "<p>" + t("No games found", "Không tìm thấy trò chơi") + "</p>";
-}
-function coming(i) {
-  soon(t(games[i], names[i]));
+    section("dices", t("Board games", "Cờ bàn"), board) +
+      section("spade", t("Card games", "Trò chơi bài"), cards) ||
+    "<p>" + t("No games found", "Không tìm thấy trò chơi") + "</p>";
 }
 function languages() {
   return (
@@ -343,7 +270,13 @@ function home() {
       "Your private chats<br> appear here.",
       "Tin nhắn riêng sẽ<br> hiển thị ở đây.",
     ) +
-    "</aside>";
+    '</aside><footer class="lobbyContact">' +
+    t(
+      "For contributions and feedback, contact us via",
+      "Mọi đóng góp, liên hệ, góp ý liên hệ:",
+    ) +
+    ' <span>Zalo: <a href="https://zalo.me/0365810746" target="_blank" rel="noopener noreferrer">0365810746</a></span>' +
+    ' <span>Email: <a href="mailto:buihuuquynh.1801@gmail.com">buihuuquynh.1801@gmail.com</a></span></footer>';
   catalog();
 }
 let account = null;

@@ -104,6 +104,10 @@
   --cw: 29cqw;
   transform: translateY(9%);
 }
+.tile .samFan {
+  --cw: 22cqw;
+  transform: translateY(18%);
+}
 .samFan .playingCard {
   transform-origin: 50% 110%;
   margin-inline: calc(var(--cw) * -0.098);
@@ -788,14 +792,6 @@
   }
 }
 
-@media (min-width: 901px) {
-  article .grid:has(.tile:nth-child(5)) {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  article section .grid:has(.tile:nth-child(5)) .cover {
-    height: 7.2vw;
-  }
-}
 @media (max-height: 720px) and (min-width: 681px),
   (min-aspect-ratio: 5/3) and (min-width: 681px) {
   .samPlaying {

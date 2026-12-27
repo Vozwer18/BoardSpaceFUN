@@ -186,6 +186,7 @@ b {
 .hub {
   display: grid;
   grid-template-columns: 18.8% 59.2% 22%;
+  grid-template-rows: minmax(0, 1fr) auto;
   height: calc(100dvh - max(64px, 5.5vw));
 }
 aside,
@@ -265,9 +266,27 @@ form > button:not(.green, .close) {
 .box button:not(.green, .soft) {
   border-color: #c4cfa9;
 }
-footer {
+aside footer {
   margin-top: auto;
   padding: 0 0.55em;
+}
+.lobbyContact {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4em 1.2em;
+  padding: 0.9em 1em;
+  background: #e4eacb;
+  border-top: 1px solid #c4cfa9;
+  font-size: max(14px, 0.88rem);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.lobbyContact a {
+  color: var(--green);
+  font-weight: 950;
+  text-underline-offset: 0.16em;
 }
 .lang {
   background: var(--lime);
@@ -309,47 +328,46 @@ article h2 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.75vw;
 }
-section {
-  margin-bottom: 1.42vw;
+article .grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.35vw;
+}
+article section + section {
+  margin-top: 1.5rem;
 }
 .cover {
-  background-image: url(assets/0.webp);
   width: 100%;
-  height: 7.25vw;
-  border-radius: 0.64rem;
-  margin-bottom: 0.23em;
-  box-shadow: 0 1px 4px #45281926;
+  aspect-ratio: 1.65;
+  border-radius: 0.8rem;
+  margin-bottom: 0.4em;
+  box-shadow: 0 2px 5px #45281926;
 }
-section:first-child .cover {
-  height: 9vw;
+.cityCover {
+  aspect-ratio: 3.3;
+  background: url(assets/0.webp) left 14% / 400% auto no-repeat;
 }
-section:nth-child(2) .cover {
-  height: 8vw;
+.tile:has(.cityCover) {
+  grid-column: 1 / -1;
 }
 .tile {
   position: relative;
-  color: #101b12;
+  font-size: 1.18rem;
   letter-spacing: -0.025em;
 }
 .tile:hover {
   filter: brightness(1.06);
   transform: translateY(-3px);
 }
-article small {
+.live small {
   position: absolute;
-  right: 0.45em;
-  top: 0.45em;
-  background: #1a221fd9;
-  color: white;
-  font-size: 0.59em;
+  right: 0.7em;
+  top: 0.7em;
+  background: #ffbf29;
+  color: #332300;
+  font-size: 0.7em;
   letter-spacing: 0;
   border-radius: 2em;
   padding: 0.28em 0.7em;
-}
-.live small {
-  background: #ffbf29;
-  color: #332300;
-  font-size: 0.68em;
 }
 .live .cover {
   outline: 3px solid #37822e;
@@ -554,10 +572,6 @@ header strong {
   .social {
     display: none;
   }
-  .cover,
-  section .cover {
-    height: 11vw !important;
-  }
   .brand {
     font-size: 3vw;
   }
@@ -621,16 +635,16 @@ header strong {
     grid-template-columns: repeat(2, 1fr);
     gap: 3vw;
   }
-  .cover,
-  section .cover {
-    height: 28vw !important;
-    margin-bottom: 0.45em;
+  .cityCover {
+    aspect-ratio: 2.25;
+    background-position: left 9%;
   }
-  article small {
-    font-size: 0.75em;
+  article .grid {
+    gap: 3vw;
   }
-  section {
-    margin-bottom: 6vw;
+  .lobbyContact {
+    flex-direction: column;
+    padding: 1.2em 0.5em;
   }
   h2 {
     margin-bottom: 3vw;
@@ -642,7 +656,7 @@ header strong {
     padding: 5vw;
     gap: 3vw;
   }
-  footer {
+  aside footer {
     order: -1;
   }
   .social {
