@@ -175,6 +175,7 @@ const online = (() => {
         case "chat":
           tableChat.receive({ ...data, name: room?.seats[data.seat]?.name });
           break;
+        case "tienlen":
         case "phom":
         case "sam":
           sam.update(data, room);
@@ -346,7 +347,9 @@ const online = (() => {
     const cardRoom = sam.use(room.settings.game);
     screenView = lobby;
     header(true);
-    main.className = cardRoom ? "samWorld" : "world";
+    main.className = cardRoom
+      ? "samWorld" + (room.settings.game === "tienlen" ? " tlWorld" : "")
+      : "world";
     const host = room.host === room.self,
       me = room.seats[room.self];
     const groups = new Set();
@@ -473,7 +476,7 @@ const online = (() => {
             "green readyOnline",
           )) +
       '</div><small class="netHint">' +
-      (room.settings.game === "phom" && groups.size < 2
+      (cardRoom && groups.size < 2
         ? t(
             "Start with at least 2 players or bots.",
             "Cần ít nhất 2 người. Chủ bàn có thể thêm máy.",

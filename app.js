@@ -154,7 +154,13 @@ function catalog(query = "") {
   );
   const cards =
     tile("Phỏm", "Tá lả", phomView.cover(), "sam.menu('phom')") +
-    tile("Sâm lốc", "", sam.cover(), "sam.menu('sam')");
+    tile("Sâm lốc", "", sam.cover(), "sam.menu('sam')") +
+    tile(
+      "Tiến lên miền Nam",
+      "TLMN Southern Tien Len",
+      sam.tlCover(),
+      "sam.menu('tienlen')",
+    );
   $("article").innerHTML =
     section("dices", t("Board games", "Cờ bàn"), board) +
       section("spade", t("Card games", "Trò chơi bài"), cards) ||

@@ -124,9 +124,11 @@ const social = (() => {
       t(" invited you to ", " mời bạn chơi ") +
       (inv.game === "phom"
         ? "Phỏm · " + coinAmount(inv.stake) + t(" coins", " xu")
-        : inv.game === "sam"
-          ? "Sâm lốc · " + coinAmount(inv.stake) + t(" coins/card", " xu/lá")
-          : city()) +
+        : inv.game === "tienlen"
+          ? "Tiến lên miền Nam · " + coinAmount(inv.stake) + t(" coins", " xu")
+          : inv.game === "sam"
+            ? "Sâm lốc · " + coinAmount(inv.stake) + t(" coins/card", " xu/lá")
+            : city()) +
       " " +
       btn(t("Join", "Vào bàn"), "social.join(true)", "green") +
       btn("×", "social.join(false)");

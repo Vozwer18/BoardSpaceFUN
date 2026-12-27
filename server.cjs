@@ -59,7 +59,9 @@ function createServer(options) {
   const server = http.createServer((req, res) => {
     if (
       req.method === "GET" &&
-      ["/api/sam/tables", "/api/phom/tables"].includes(req.url)
+      ["/api/sam/tables", "/api/phom/tables", "/api/tienlen/tables"].includes(
+        req.url,
+      )
     )
       return res
         .writeHead(200, {

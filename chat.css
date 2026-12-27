@@ -85,6 +85,10 @@
   background-size: 300% 300%;
   margin-bottom: 2px;
 }
+.reaction.tienlen span {
+  background-size: 368.219% 207.123%;
+  margin: 0;
+}
 .reaction.sam span {
   background-image: url(assets/emo1.webp);
 }

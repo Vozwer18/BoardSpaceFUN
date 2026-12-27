@@ -2,7 +2,9 @@ const { randomBytes, randomInt, randomUUID } = require("node:crypto");
 const { durations } = require("./game-data.js");
 const { createMatch } = require("./room-engine.cjs");
 const { createPhom } = require("./phom-engine.cjs");
-const cardGame = (s) => s?.game === "sam" || s?.game === "phom";
+const { createTienLen } = require("./tienlen-engine.cjs");
+const cardGame = (s) => ["sam", "phom", "tienlen"].includes(s?.game);
+const sizes = (game) => (game === "sam" ? [4, 5] : [2, 3, 4]);
 const seatsRequired = 2;
 const { createSam } = require("./sam-engine.cjs");
 const { minimum } = require("./sam-rules.js");
@@ -21,13 +23,11 @@ const botNames = [
 function options(s) {
   if (cardGame(s)) {
     const { count, stake } = s;
-    if (
-      !(s.game === "phom" ? [2, 3, 4] : [4, 5]).includes(count) ||
-      !inRange(stake, 10, 50000)
-    )
+    if (!sizes(s.game).includes(count) || !inRange(stake, 10, 50000))
       return null;
     return {
       game: s.game,
+      ...(s.game === "tienlen" ? { dutBa: s.dutBa === true } : {}),
       ...(s.game === "phom"
         ? {
             enableUKhan: s.enableUKhan !== false,
@@ -210,7 +210,11 @@ function createRooms({
         p.ready = p.bot;
       }
     const participants = seats.slice();
-    const createCards = settings.game === "phom" ? createPhom : createSam;
+    const createCards = {
+      sam: createSam,
+      phom: createPhom,
+      tienlen: createTienLen,
+    }[settings.game];
     room.game = createCards(
       settings,
       seats,
@@ -219,6 +223,7 @@ function createRooms({
       undefined,
       {
         first,
+        firstHand: room.winnerSlot == null,
         room: {
           id: room.id,
           code: room.code,
@@ -422,16 +427,16 @@ function createRooms({
           };
           rooms.set(code, room);
         } else if (msg.type === "quick") {
+          const kind = msg.game ?? "sam";
           if (
+            !["sam", "phom", "tienlen"].includes(kind) ||
             typeof msg.practice !== "boolean" ||
-            !(msg.game === "phom" ? [0, 2, 3, 4] : [0, 4, 5]).includes(
-              msg.count,
-            )
+            ![0, ...sizes(kind)].includes(msg.count)
           )
             return ws.close(4000);
           if (!msg.practice && !identity) return ws.close(4010);
           // Choose and allocate in the same synchronous step, including for competing joins.
-          const choice = tables(msg.game === "phom" ? "phom" : "sam").find(
+          const choice = tables(kind).find(
             (t) =>
               !t.playing &&
               t.occupied < t.count &&

@@ -1,12 +1,15 @@
 const sam = (() => {
   let game = "sam";
+  const tl = () => game === "tienlen";
+  const sizes = () => (game === "sam" ? [4, 5] : [2, 3, 4]);
   const phom = () => game === "phom";
   function use(kind) {
-    active = ["sam", "phom"].includes(kind);
+    active = ["sam", "phom", "tienlen"].includes(kind);
     if (active) game = kind;
     return active;
   }
-  const title = () => (phom() ? "Phỏm" : "Sâm lốc");
+  const title = () =>
+    tl() ? "Tiến lên miền Nam" : phom() ? "Phỏm" : "Sâm lốc";
   let state,
     room,
     clock,
@@ -25,18 +28,22 @@ const sam = (() => {
     (s.practice ? t("Practice", "Chơi thử") : t("Coin table", "Bàn tính xu")) +
     " · " +
     coinAmount(s.stake) +
-    (s.game === "phom" ? t(" coins", " xu") : t(" coins/card", " xu/lá"));
-  const card = (id, clickable = false, decorative = false) => {
+    (s.game === "phom" ? t(" coins", " xu") : t(" coins/card", " xu/lá")) +
+    (s.game === "tienlen" && s.dutBa ? t(" · 3♠ bonus", " · Đút 3♠") : "");
+  const card = (id, clickable = false, decorative = false, south = tl()) => {
     const tag = decorative ? "span" : "button";
     const suit = "♠♣♦♥"[id % 4],
       v = ranks[samRules.rank(id)];
 
-    return `<${tag} class="playingCard ${id % 4 >= 2 ? "red" : ""}" aria-label="${v + suit}" ${clickable ? 'data-card="' + id + '" onclick="sam.toggle(' + id + ')"' : 'tabindex="-1"'}>${cardFace(v, suit, "cat")}</${tag}>`;
+    return `<${tag} class="playingCard ${south ? "tlCard suit" + (id % 4) + " " : ""}${id % 4 >= 2 ? "red" : ""}" aria-label="${v + suit}" ${clickable ? 'data-card="' + id + '" onclick="sam.toggle(' + id + ')"' : 'tabindex="-1"'}>${cardFace(v, suit, south ? "duck" : "cat")}</${tag}>`;
   };
-  const fan = () =>
+  const fan = (south = false) =>
     '<span class="samFan">' +
-    [35, 37, 42, 47].map((c) => card(c, false, true)).join("") +
+    (south ? [32, 37, 42, 51] : [35, 37, 42, 47])
+      .map((c) => card(c, false, true, south))
+      .join("") +
     "</span>";
+  const tlCover = () => '<span class="cover tlCover">' + fan(true) + "</span>";
   const cover = () => '<span class="cover samCover">' + fan() + "</span>";
   let pollTables, tableRequest;
   function directory() {
@@ -44,20 +51,12 @@ const sam = (() => {
      <h2>${icon("users-round")}${t("Public tables", "Danh sách bàn")} <span id="tableTotal"></span></h2>
      <div class="samFilters">
       <select id="seatFilter" aria-label="${t("Table size", "Số ghế")}">
-       ${
-         phom()
-           ? `<option value="0">${t("All sizes", "Tất cả bàn")}</option>` +
-             [2, 3, 4]
-               .map(
-                 (n) =>
-                   `<option value="${n}">${n} ${t("seats", "người")}</option>`,
-               )
-               .join("")
-           : `       <option value="0">${t("All sizes", "Tất cả bàn")}</option>
-       <option value="4">4 ${t("seats", "người")}</option>
-       <option value="5">5 ${t("seats", "người")}</option>
-`
-       }
+       <option value="0">${t("All sizes", "Tất cả bàn")}</option>
+       ${sizes()
+         .map(
+           (n) => `<option value="${n}">${n} ${t("seats", "người")}</option>`,
+         )
+         .join("")}
       </select>
       <select id="tableMode" aria-label="${t("Mode", "Chế độ")}">
        <option value="practice">${t("Practice", "Chơi thử")}</option>
@@ -152,13 +151,28 @@ const sam = (() => {
     modal.close();
     sfx.enable();
     header(true);
-    main.className = "samWorld" + (phom() ? " phomWorld" : "");
-    main.innerHTML = `<div class="samSetup panel"><div class="samWelcome">${phom() ? phomView.fan() : fan()}<h1>${title()}</h1><div>${phom() ? t("2–4 players · Draw to the last card", "2–4 người · Chơi đến hết nọc") : t("52 cards · 10 per player", "52 lá · 10 lá mỗi người")}</div>
+    main.className =
+      "samWorld" + (phom() ? " phomWorld" : tl() ? " tlWorld" : "");
+    main.innerHTML = `<div class="samSetup panel"><div class="samWelcome">${phom() ? phomView.fan() : fan(tl())}<h1>${title()}</h1><div>${tl() ? t("2–4 players · 13 cards each", "2–4 người · 13 lá mỗi người") : phom() ? t("2–4 players · Draw to the last card", "2–4 người · Chơi đến hết nọc") : t("52 cards · 10 per player", "52 lá · 10 lá mỗi người")}</div>
  ${account ? '<div class="samPurse"><span class="coin">★</span><span data-wallet>' + coinAmount(social.balance || 0) + "</span> " + t("coins", "xu") + "</div>" : ""}
  ${btn(t("How to play", "Luật chơi"), "sam.rules()")}
  </div><form id="samCreate">
  <h2>${t("Create table", "Tạo bàn")}</h2>
- <div class="samChoice">${(phom() ? [2, 3, 4] : [4, 5]).map((n) => '<label><input type="radio" name="seats" value="' + n + '" ' + (n === 4 ? "checked" : "") + "><span>" + icon("users-round") + n + t(" seats", " người") + "</span></label>").join("")}</div>
+ <div class="samChoice">${sizes()
+   .map(
+     (n) =>
+       '<label><input type="radio" name="seats" value="' +
+       n +
+       '" ' +
+       (n === 4 ? "checked" : "") +
+       "><span>" +
+       icon("users-round") +
+       n +
+       t(" seats", " người") +
+       "</span></label>",
+   )
+   .join("")}</div>
+ ${tl() ? `<label class="practiceCheck"><input type="checkbox" name="dutBa"> ${t("Finish with 3♠ · double card cost", "Đút 3♠ · nhân đôi tiền bài")}</label>` : ""}
  ${phom() ? `<label class="practiceCheck"><input type="checkbox" name="enableUKhan" checked> Ù khan</label><label class="practiceCheck"><input type="checkbox" name="enableDenChot" checked> ${t("Final discard liability", "Đền chốt")}</label>` : ""}
  <label>${phom() ? t("Base stake", "Cược cơ bản") : t("Coins per card", "Mức cược mỗi lá")}<input type="number" min="10" max="50000" step="1" required name="stake" value="50"></label>
  <div class="samBets">${[10, 100, 1000, 50000].map((n) => '<button type="button" data-bet="' + n + '">' + coinAmount(n) + "</button>").join("")}</div>
@@ -171,6 +185,7 @@ const sam = (() => {
       fields = form.elements;
     const config = () => ({
       game,
+      ...(tl() ? { dutBa: fields.dutBa.checked } : {}),
       ...(phom()
         ? {
             enableUKhan: fields.enableUKhan.checked,
@@ -226,6 +241,44 @@ const sam = (() => {
   }
   function rules() {
     if (phom()) return phomView.rules();
+    if (tl()) {
+      const lines = [
+        t(
+          "13 cards per player. Start with 3♠ alone or in a combination. The last winner leads freely next hand. Play counterclockwise.",
+          "Mỗi người nhận 13 lá. Ván đầu phải mở bằng 3♠ hoặc bộ chứa 3♠. Từ ván sau, người thắng đi trước tùy ý. Đánh ngược chiều kim đồng hồ.",
+        ),
+        t(
+          "3 through A, then 2. Suits break ties in ascending order ♠ ♣ ♦ ♥. Beat singles, pairs, triples or runs of 3+ with the same type and length. Runs may start A–2–3 or 2–3–4. Only the last card breaks ties. No K–A–2 or 2s in consecutive pairs.",
+          "3 nhỏ nhất, tiếp đến 4… A, rồi 2. Cùng giá trị thì so chất lá cao nhất theo thứ tự ♠ < ♣ < ♦ < ♥. Đánh lẻ, đôi, sám hoặc sảnh từ 3 lá. Chặn cùng loại và độ dài. Sảnh có thể bắt đầu A–2–3… hoặc 2–3–4… Chỉ so lá cuối sảnh. Không nhận K–A–2 và đôi thông chứa 2.",
+        ),
+        t(
+          "Pass to sit out the trick. If everyone passes, the last player leads. Three consecutive pairs cut a single 2. Quads also cut two 2s and three consecutive pairs. Four consecutive pairs beat all these, even out of turn or after passing. Higher bombs of the same type also win.",
+          "Bỏ lượt thì chờ vòng mới. Khi tất cả bỏ, người đánh cuối mở vòng. 3 đôi thông chặt 1 heo. Tứ quý chặt thêm đôi heo và 3 đôi thông. 4 đôi thông chặt tất cả các bộ trên, kể cả ngoài lượt hoặc đã bỏ. Hàng lớn hơn chặt hàng cùng loại.",
+        ),
+        t(
+          "Cuts and leftovers cost 2× per black 2, 4× per red 2, 6× for three consecutive pairs, 8× for quads and 10× for four consecutive pairs. Only the last victim pays the entire chain to the final cutter.",
+          "Chặt và thối tính theo cược. Heo đen ×2, heo đỏ ×4 mỗi lá, 3 đôi thông ×6, tứ quý ×8, 4 đôi thông ×10. Chặt chồng thì người bị chặt cuối trả cả chuỗi cho người chặt cuối.",
+        ),
+        t(
+          "First out wins. Pay 1× per remaining card or 26× with all 13, plus leftovers. Finishing with a lone 3♠ doubles each opponent’s card cost, excluding leftover penalties.",
+          "Hết bài trước là Nhất. Mỗi lá còn lại ×1, cóng cả 13 lá tính ×26 thay tiền lá, cộng phạt thối. Nếu bật đút 3♠, về bằng một lá 3♠ lẻ sẽ nhân đôi tiền bài từng người, không nhân phạt thối.",
+        ),
+        t(
+          "Instant win pays 39× each. Hold A–Q, 2–K, 3–A, four 2s, four 3s on the first deal, 5–6 consecutive pairs or any six pairs. Priority follows play order from the opener.",
+          "Tới trắng thu 13 lá ×3 mỗi người khi có sảnh rồng A–Q, 2–K hoặc 3–A, tứ quý 2, tứ quý 3 ở ván đầu, 5–6 đôi thông hoặc 6 đôi bất kỳ. Ưu tiên từ người mở ván theo chiều đánh.",
+        ),
+        t(
+          "15 seconds per turn. Entry requires 20×. Losses are capped at the starting balance, split proportionally.",
+          "Mỗi lượt 15 giây. Cần tối thiểu ×20 để vào bàn. Nếu thiếu xu, chỉ trả trong số dư đầu ván và chia theo tỷ lệ.",
+        ),
+      ];
+      return pop(
+        title(),
+        '<div class="samRules">' +
+          lines.map((x) => "<p>" + x + "</p>").join("") +
+          "</div>",
+      );
+    }
     pop(
       t("How to play", "Luật Sâm lốc"),
       '<div class="samRules">' +
@@ -286,7 +339,15 @@ const sam = (() => {
       }
       social.refresh();
     }
-    if (data.serial !== state?.serial) selection = [];
+    if (
+      data.serial !== state?.serial &&
+      (!tl() ||
+        fresh ||
+        data.result ||
+        state.turn === r.self ||
+        state.leader !== data.leader)
+    )
+      selection = [];
     if (
       (phom()
         ? !data.result && (fresh || data.turn !== state.turn)
@@ -313,7 +374,7 @@ const sam = (() => {
     if (el)
       el.textContent = Math.max(0, Math.ceil((end - Date.now()) / 1000)) + "s";
   }
-  const grouped = { sam: false, phom: false };
+  const grouped = { sam: false, phom: false, tienlen: false };
   function sortButton() {
     if (state.result || !mine()?.hand?.length) return "";
     const title = grouped[game]
@@ -334,7 +395,11 @@ const sam = (() => {
       ]),
     );
     const sets = grouped[game]
-      ? handSort.groups(mine().hand, phom() ? state.sortMelds || [] : null)
+      ? handSort.groups(
+          mine().hand,
+          phom() ? state.sortMelds || [] : null,
+          tl() ? tienLenRules : samRules,
+        )
       : [[...mine().hand].sort((a, b) => a - b)];
     sets.forEach((set, i) =>
       set.forEach((c, j) => {
@@ -356,7 +421,15 @@ const sam = (() => {
     highlight();
   }
   function hint() {
-    selection = samRules.hint(mine().hand, state.pile) || [];
+    selection =
+      (tl()
+        ? tienLenRules.hint(
+            mine().hand,
+            state.pile,
+            state.opening,
+            state.turn !== room.self,
+          )
+        : samRules.hint(mine().hand, state.pile)) || [];
     highlight();
     if (!selection.length)
       online.notice(
@@ -370,7 +443,14 @@ const sam = (() => {
         el.setAttribute("aria-pressed", selection.includes(+el.dataset.card)),
       );
     if ($("#playSam"))
-      $("#playSam").disabled = !samRules.beats(selection, state.pile);
+      $("#playSam").disabled = tl()
+        ? !tienLenRules.canPlay(
+            selection,
+            state.pile,
+            state.opening,
+            state.turn !== room.self,
+          )
+        : !samRules.beats(selection, state.pile);
   }
   function send(action) {
     online.play({
@@ -391,6 +471,16 @@ const sam = (() => {
         ? t("Waiting for declarations…", "Đang chờ báo Sâm…")
         : btn(t("Skip", "Không báo"), "sam.send('skip')") +
             btn(t("Declare Sâm", "Báo Sâm"), "sam.send('declare')", "samGold");
+    if (
+      tl() &&
+      state.turn !== room.self &&
+      state.leader !== room.self &&
+      tienLenRules.hint(mine().hand, state.pile, false, true)
+    )
+      return (
+        btn(t("Hint", "Gợi ý"), "sam.hint()") +
+        `<button id="playSam" class="samGold" onclick="sam.send('play')">${t("Cut out of turn", "Chặt ngoài lượt")}</button>`
+      );
     if (state.turn !== room.self)
       return t("Waiting for ", "Đang chờ ") + name(state.turn);
     return (
@@ -419,12 +509,24 @@ const sam = (() => {
       ...phomView.reasons(),
       sam: t("Successful Sâm", "Báo Sâm thành công"),
       caught: t("Sâm blocked", "Bắt Sâm"),
-      white: t("Instant win", "Thắng trắng"),
+      white: t("Instant win", tl() ? "Tới trắng" : "Thắng trắng"),
+      cong: t("No cards played", "Cóng"),
+      black: t("Black 2 left", "Thối heo đen"),
+      red: t("Red 2 left", "Thối heo đỏ"),
+      quad: t("Quads left", "Thối tứ quý"),
+      threePairs: t("Three pairs left", "Thối 3 đôi thông"),
+      fourPairs: t("Four pairs left", "Thối 4 đôi thông"),
+      dutBa: t("3♠ finish", "Đút 3♠"),
       cut: t("Cut", "Chặt"),
       burn: t("Full hand", "Cháy bài"),
       out: t("Out of cards", "Hết bài"),
     };
     const patterns = {
+      dragon: t("Dragon straight", "Sảnh rồng"),
+      threes: t("Four 3s", "Tứ quý 3"),
+      sixPairs: t("Six pairs", "6 đôi"),
+      fiveRun: t("Five consecutive pairs", "5 đôi thông"),
+      sixRun: t("Six consecutive pairs", "6 đôi thông"),
       twos: t("Four 2s", "Tứ quý heo"),
       pairs: t("Five pairs", "5 đôi"),
       triples: t("Three triples", "3 bộ ba"),
@@ -453,7 +555,7 @@ const sam = (() => {
  ${room.nextIn != null ? "<p>" + t("Next hand in ", "Ván mới sau ") + '<strong id="nextHand"></strong> · ' + room.seats.filter((p) => p?.ready).length + "/" + room.seats.filter(Boolean).length + " " + t("ready", "sẵn sàng") + "</p>" : ""}</div></div>`;
   }
   function render() {
-    main.className = "samWorld samPlaying";
+    main.className = "samWorld samPlaying" + (tl() ? " tlWorld" : "");
     const top = `<div class="samTop">${btn(room.code.slice(0, 4) + "-" + room.code.slice(4) + " " + icon("copy"), "online.copyCode()", "inGameCode")}<span>${summary(room.settings)}${room.settings.practice ? "" : ' · <span class="coin">★</span> <span data-wallet>' + coinAmount(social.balance || 0) + "</span>"}</span><div><button aria-label="${t("Players", "Người chơi")}" onclick="sam.roster()">${icon("users-round")}</button>${btn(t("Rules", "Luật chơi"), "sam.rules()")}${boardView.buttons(state.result ? null : game)}</div></div>`;
     if (phom()) {
       const toolbar = `<div class="samTop phTop"><button class="inGameCode" onclick="online.copyCode()">Phỏm · ${room.code} ${icon("copy")}<small>${room.settings.practice ? t("Practice", "Chơi thử") : t("Stake", "Mức cược")} · ${coinAmount(room.settings.stake)} ${t("coins", "xu")}</small></button><div>${boardView.buttons(state.result ? null : game)}<button class="phMenu" aria-label="Menu" onclick="sam.options()">☰</button></div></div>`;
@@ -482,6 +584,7 @@ const sam = (() => {
       ["west", "north", "east"],
       ["west", "northLeft", "northRight", "east"],
     ][others.length];
+    if (tl()) positions.reverse();
     const center = state.pile.length
       ? '<div class="samStack">' +
         state.history
@@ -498,13 +601,17 @@ const sam = (() => {
         state.pile.map((c) => card(c)).join("") +
         "</div></div><small>" +
         name(state.leader) +
-        (state.chain ? " · ×" + state.transfers.at(-1).multiple : "") +
+        (state.chain
+          ? " · ×" + (state.cut?.multiple ?? state.transfers.at(-1).multiple)
+          : "") +
         "</small>"
-      : '<div class="feltMark">♠ ♥ ♦ ♣<br>Sâm lốc</div>';
+      : tl()
+        ? `<div class="tlMark"><span>♠ <b>♥ ♦</b> ♣</span>Tiến lên miền Nam<small>${state.opening ? t("Open with 3♠", "Mở ván bằng 3♠") : t("New trick", "Vòng mới")}</small></div>`
+        : '<div class="feltMark">♠ ♥ ♦ ♣<br>Sâm lốc</div>';
     main.innerHTML = `${top}
  <div class="felt" ${state.result ? "inert" : ""}><div class="opponents">${others.map((p, i) => opponent(p, positions[i])).join("")}</div>
  <div class="samCenter">${center}</div>
- <div class="samSelf" data-chat-seat="${self}">${face(room.seats[self].pic)}${clean(room.seats[self].name)}${state.caller !== null ? " · " + t("Declared by ", "Báo Sâm · ") + name(state.caller) : ""} <span id="samTime"></span>${sortButton()}</div>
+ <div class="samSelf ${tl() && state.turn === self ? "tlTurn" : ""}" data-chat-seat="${self}">${face(room.seats[self].pic)}${tl() && state.turn === self ? t("Your turn", "Lượt bạn") : clean(room.seats[self].name)}${state.caller !== null ? " · " + t("Declared by ", "Báo Sâm · ") + name(state.caller) : ""} <span id="samTime"></span>${sortButton()}</div>
  <div class="samHand">${(mine()?.hand || [])
    .map((c) => card(c, true))
    .join("")}</div></div>
@@ -592,6 +699,7 @@ const sam = (() => {
     use,
     title,
     cover,
+    tlCover,
     quick,
     refreshTables,
     summary,

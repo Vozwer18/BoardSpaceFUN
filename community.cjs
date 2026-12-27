@@ -31,8 +31,9 @@ function community(pool, transaction) {
       if (summary.game === "phom") {
         if (!(await recordPhom(db, summary))) return;
       } else {
+        const schema = summary.game === "tienlen" ? "tien_len" : "sam_loc";
         const [receipt] = await db.execute(
-          "INSERT IGNORE INTO sam_loc.settlements(hand_id,summary) VALUES (?,?)",
+          `INSERT IGNORE INTO ${schema}.settlements(hand_id,summary) VALUES (?,?)`,
           [summary.id, JSON.stringify(summary)],
         );
         if (!receipt.affectedRows) return;

@@ -25,6 +25,7 @@ async function setup() {
         "005_daily_login.sql",
         "006_magic_prices.sql",
         "007_private_messages.sql",
+        "008_tien_len.sql",
       ]) {
         await db.query(
           await readFile(path.join(__dirname, "database", file), "utf8"),
@@ -53,6 +54,7 @@ async function setup() {
     await db.query("SELECT expires_utc FROM boardspace.gift_codes LIMIT 0");
     await db.query("SELECT hand_id FROM sam_loc.settlements LIMIT 0");
     await db.query("SELECT hand_id FROM phom.settlements LIMIT 0");
+    await db.query("SELECT hand_id FROM tien_len.settlements LIMIT 0");
     console.log("MySQL schema ready");
   } finally {
     await db.end();

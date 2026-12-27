@@ -256,6 +256,10 @@ function createAccounts(url) {
         return reply(401, { error: "credentials" });
       const next = randomBytes(32).toString("hex");
       let reward = 0;
+      // Release the expiry index range lock before concurrent session inserts.
+      await pool.execute(
+        "DELETE FROM account_sessions WHERE expires_at<=NOW() LIMIT 100",
+      );
       const profile = await transaction(pool, async (db) => {
         if (registration) {
           const [result] = await db.execute(
@@ -277,9 +281,6 @@ function createAccounts(url) {
           await db.execute("DELETE FROM account_sessions WHERE token_hash=?", [
             digest(token),
           ]);
-        await db.execute(
-          "DELETE FROM account_sessions WHERE expires_at<=NOW() LIMIT 100",
-        );
         await db.execute(
           `INSERT INTO account_sessions(token_hash,player_id,expires_at) VALUES(?,?,NOW()+INTERVAL ${idleSeconds} SECOND)`,
           [digest(next), account.id],

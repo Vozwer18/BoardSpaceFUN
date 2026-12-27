@@ -14,7 +14,7 @@ const handSort = (() => {
   }
   // Find non-overlapping groups. Sâm prefers cards in sets/runs, then
   // intact quads, then pairs. Phỏm uses the server's legal melds first.
-  function groups(hand, melds = null) {
+  function groups(hand, melds = null, gameRules = rules) {
     const phom = melds !== null;
     const reserved = new Set(melds?.flat());
     const ids = hand.filter((c) => !reserved.has(c)).sort(byId);
@@ -33,16 +33,19 @@ const handSort = (() => {
           });
         continue;
       }
-      const combo = rules.combo(cards);
+      const combo = gameRules.combo(cards);
       if (!combo) continue;
-      if (combo.kind === 0 && rank(cards.at(-1)) === 12) {
+      if (combo.lowCount) cards.unshift(...cards.splice(-combo.lowCount));
+      else if (combo.kind === 0 && rank(cards.at(-1)) === 12) {
         const low = rank(cards.at(-2)) === 11 ? 2 : 1;
         cards.unshift(...cards.splice(-low));
       }
       const score =
         cards.length === 2
           ? 10
-          : cards.length * 1000 + (combo.kind === 4 ? 100 : 0) - 1;
+          : cards.length * 1000 +
+            (combo.kind === 4 || combo.kind >= 6 ? 100 : 0) -
+            1;
       options[i].push({ mask, cards, score });
     }
     const memo = new Map([[0, { score: 0, sets: [], pairs: [], singles: [] }]]);

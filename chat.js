@@ -12,6 +12,17 @@ const tableChat = (() => {
       "GG",
       "TỚI LUÔN!",
     ],
+    tienlen: [
+      "ỐI DỒI ƠI!",
+      "BÀI NÀY VỨT!",
+      "ĐƯA T CON DAO!",
+      "2 MÀ TO À?!",
+      "UỐNG NƯỚC ĐI!",
+      "CÓ HƯỚNG DƯƠNG KH?",
+      "LOVE",
+      "PA ĐÔI THÔNG!",
+      "TỨ QUÝ NÀY!",
+    ],
     phom: [
       "TÝ Ù KHAN RỒI",
       "GG",
@@ -58,6 +69,21 @@ const tableChat = (() => {
   function sticker(i) {
     const game = current();
     const label = packs[game][i];
+    if (game === "tienlen") {
+      // Square viewports over the two original sheets, including their captions.
+      const [left, top] = [
+        [239, 18],
+        [745, 18],
+        [241, 384],
+        [745, 384],
+        [97, 23],
+        [494, 23],
+        [882, 23],
+        [294, 382],
+        [690, 382],
+      ][i];
+      return `<span class="reaction tienlen" role="img" aria-label="${label}"><span style="background-image:url(assets/emo${i < 4 ? 4 : 5}.webp);background-position:${(left * 100) / (1344 - 365)}% ${(top * 100) / (756 - 365)}%"></span></span>`;
+    }
     // The original City sheet already includes its captions. Sample each
     // 300px square inside the screenshot margins, without resampling the asset.
     if (game === "city") {

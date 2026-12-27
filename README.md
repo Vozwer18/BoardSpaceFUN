@@ -16,13 +16,23 @@ npm start
 
 Mở [localhost:3000](http://localhost:3000). Biến môi trường `PORT` thay đổi cổng. Để thử trên một máy, mở hai cửa sổ độc lập, tạo phòng trong cửa sổ đầu và nhập mã trong cửa sổ còn lại.
 
+## Tiến lên miền Nam
+
+Chạy [008_tien_len.sql](database/008_tien_len.sql) một lần trên máy chủ MySQL đã có bảng tài khoản và ví trước khi triển khai. Bàn 2–4 người hỗ trợ chơi thử với máy, phòng riêng, vào nhanh, xem giữa ván, mời bạn và thoại. Bàn tính xu dùng ví chung, yêu cầu số dư tối thiểu bằng 20 lần mức cược một lá.
+
+- Mỗi người 13 lá. Ván đầu mở bằng 3♠ hoặc bộ có 3♠. Từ ván sau người Nhất mở vòng tùy ý. Lượt đi ngược chiều kim đồng hồ, 15 giây mỗi lượt.
+- Khi cùng loại và độ dài, so lá cao nhất theo giá trị rồi chất ♠ < ♣ < ♦ < ♥. Sảnh nhận A–2–3… và 2–3–4… theo lá cuối, không nhận K–A–2. Đôi thông không chứa 2.
+- 3 đôi thông chặt một heo. Tứ quý chặt thêm đôi heo và 3 đôi thông. 4 đôi thông chặt cả những bộ trên và có thể chặt ngoài lượt, kể cả đã bỏ. Hàng lớn chặt hàng nhỏ cùng loại. Chặt chồng chỉ thu một lần, người bị chặt cuối trả toàn bộ cho người chặt cuối.
+- Nhất thu tiền bài còn lại. Cóng nhân đôi tiền bài, đút 3♠ lẻ nếu bật nhân đôi tiếp. Phạt chặt và thối tính riêng theo mức cược. Heo đen ×2, heo đỏ ×4 mỗi lá, 3 đôi thông ×6, tứ quý ×8, 4 đôi thông ×10. Một lá chỉ thuộc một bộ phạt thối. Thiếu xu trả tối đa số dư, chia theo tỷ lệ.
+- Tới trắng thu 13 × 3 lần cược mỗi đối thủ. Sảnh rồng A–Q, 2–K hoặc 3–A, tứ quý 2, tứ quý 3 ván đầu, 5–6 đôi thông hoặc 6 đôi bất kỳ đều hợp lệ. Nếu nhiều người đạt, xét từ người mở ván theo chiều đánh.
+
 ## Trò chuyện và thưởng đăng nhập
 
 Ở sảnh, đăng nhập rồi bấm ảnh đại diện hoặc tên một người đã kết bạn để nhắn riêng. Mục **Trò chuyện** hiển thị tin gần nhất và dấu báo chưa đọc. Mỗi tin được giữ 72 giờ kể từ lúc gửi. Hủy kết bạn sẽ xóa cuộc trò chuyện của cả hai người.
 
 Nếu đã có cơ sở dữ liệu, chạy [007_private_messages.sql](database/007_private_messages.sql) trong MySQL Workbench trước khi cập nhật máy chủ. Xem [cách dọn tin khi Render ngủ](database/README.md#tin-nhắn-riêng).
 
-Trong cả ba game, bấm bong bóng để gửi tối đa 100 ký tự hoặc mặt cười để gửi sticker riêng cho game. Tin nhắn chỉ hiện tạm thời trong bàn.
+Trong cả bốn game, bấm bong bóng để gửi tối đa 100 ký tự hoặc mặt cười để gửi sticker riêng cho game. Tin nhắn chỉ hiện tạm thời trong bàn.
 
 Chạy [005_daily_login.sql](database/005_daily_login.sql) một lần trên cơ sở dữ liệu hiện có trước khi triển khai. Mỗi tài khoản được cộng 5.000 xu khi đăng nhập bằng mật khẩu lần đầu trong ngày theo giờ Việt Nam. Khoản này tách riêng với số dư khởi tạo 5.000 xu. Khách và phiên tự khôi phục không được thưởng.
 
