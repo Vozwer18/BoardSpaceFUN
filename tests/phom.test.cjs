@@ -75,6 +75,108 @@ test("DFS resolves crossing melds and must cover all taken cards", () => {
     null,
   );
 });
+test("A fourth J may be taken only when no taken J is trapped in the same set", () => {
+  const player = { i: 1, hand: cards(40, 41, 42), eatenCards: [] };
+  const last = { ...card(43), sourcePlayerId: 0 };
+  assert(canEat(player, last));
+  player.eatenCards = cards(41);
+  assert(!canEat(player, last));
+  // J♦ can instead form 9♦-10♦-J♦ while the other three J's form a set.
+  player.hand.push(...cards(33, 37));
+  assert(canEat(player, last));
+  assert(!canEat({ ...player, hand: cards(40, 41, 33, 37) }, last));
+});
+
+test("Each run needs separate support for every taken card, including high aces and Ù", () => {
+  const run = [0, 4, 8, 12, 16, 20];
+  for (let n = 3; n <= 6; n++) {
+    for (let a = 0; a < n; a++)
+      for (let b = a + 1; b < n; b++) {
+        const hand = run.slice(0, n);
+        const taken = cards(hand[a], hand[b]);
+        const split = n === 6 && a < 3 && b >= 3;
+        assert.equal(
+          canEat(
+            {
+              i: 1,
+              hand: cards(...hand.filter((id) => id !== hand[b])),
+              eatenCards: [taken[0]],
+            },
+            { ...taken[1], sourcePlayerId: 0 },
+          ),
+          split,
+        );
+        const plan = findBestPhoms(cards(...hand), taken);
+        if (split)
+          assert.deepEqual(
+            plan.phoms.map((group) => group.length),
+            [3, 3],
+          );
+        else assert.equal(plan, null);
+      }
+  }
+  const nine = cards(28, 32, 36, 40, 44, 48, 0, 9, 10);
+  assert.equal(checkU(nine, cards(32, 44)), null);
+  const win = checkU(cards(32, 36, 40, 44, 48, 0, 9, 10, 11), cards(40, 0));
+  assert.equal(win.reason, "u");
+  assert.deepEqual(
+    win.phoms.map((g) => g.length),
+    [3, 3, 3],
+  );
+  assert.equal(
+    checkU(cards(32, 36, 40, 44, 48, 0, 9, 10, 11), cards(44, 0)),
+    null,
+  );
+});
+
+test("After two legal takes, sorting, discarding, manual lay and Auto respect the split", (t) => {
+  const init = [
+    [8, 20, 1, 6, 11, 18, 23, 26, 33, 45],
+    [0, 4, 12, 16, 25, 30, 39, 46, 51],
+  ];
+  const g = createPhom(
+    { ...settings, count: 2 },
+    seats().slice(0, 2),
+    () => {},
+    null,
+    () => ({
+      hands: init.map((hand) => cards(...hand)),
+      noc: Array.from({ length: 52 }, (_, i) => card(i)).filter(
+        (c) => !init.flat().includes(c.id),
+      ),
+    }),
+    { first: 0 },
+  );
+  t.after(() => g.stop());
+  g.start();
+  assert(submit(g, "DISCARD", 8));
+  assert(submit(g, "EAT"));
+  assert(submit(g, "DISCARD", 51));
+  assert(submit(g, "DRAW"));
+  assert(submit(g, "DISCARD", 20));
+  assert(submit(g, "EAT"));
+  const groups = [
+    [0, 4, 8],
+    [12, 16, 20],
+  ];
+  assert.deepEqual(g.snapshot(1).sortMelds, groups);
+  for (const id of groups.flat()) assert(!submit(g, "DISCARD", id));
+  for (let i = 0; i < 30; i++) {
+    const s = g.snapshot(1);
+    if (s.turn === 1 && s.phase === "SHOWDOWN_MELD") break;
+    const { action, card } = g.snapshot(s.turn).hint;
+    assert(submit(g, action, card));
+  }
+  const s = g.snapshot(1);
+  assert.equal(s.phase, "SHOWDOWN_MELD");
+  assert.deepEqual(s.preview, groups);
+  const lay = (cards) =>
+    g.answer(1, { id: s.id, serial: s.serial, action: "MELD", cards });
+  assert(!lay([8, 12, 16, 20]));
+  assert(lay(groups.flat()));
+  assert.deepEqual(g.snapshot(1).players[1].phoms, groups);
+});
+
 test("Sending explores chains without changing the previous player's cards", () => {
   const previous = [{ i: 2, phoms: [cards(12, 16, 20)] }];
   const s = sendCardsToPrevPhoms(cards(28, 24, 48), previous);
@@ -370,8 +472,24 @@ test("Seeded full hands cover sending out, round-four liability and its opt-out"
     normal.transfers.slice(-3).map((v) => v.multiple),
     [5, 5, 5],
   );
-  assert.equal(replay(139, true).result.denReason, "three");
-  assert.equal(replay(10, true).result.reason, "tron");
+  // These old hands used to win by taking a second card into the same meld.
+  const jacks = replay(139, true);
+  assert.equal(jacks.result.denReason, null);
+  assert.deepEqual(
+    jacks.players[2].eatenCards.map((c) => c.id),
+    [41, 24],
+  );
+  assert.equal(replay(10, true).result.reason, "gui");
+  const three = replay(135, true);
+  assert.equal(three.result.denReason, "three");
+  const winner = three.players[three.result.winner];
+  assert.equal(winner.phoms.length, 3);
+  for (const group of winner.phoms)
+    assert.equal(
+      winner.eatenCards.filter((c) => group.includes(c.id)).length,
+      1,
+    );
+  assert.equal(replay(59, true).result.reason, "tron");
 });
 
 test("After rotations each seat has four discards at scoring, even at sparse tables", () => {
@@ -418,6 +536,14 @@ test("After rotations each seat has four discards at scoring, even at sparse tab
           assert(who);
           assert(s.players.filter((p) => p.hand).length === 1);
           assert(s.sortMelds.flat().every((c) => who.hand.includes(c)));
+          const takenIds = new Set(who.eatenCards.map((c) => c.id));
+          for (const group of [
+            ...s.sortMelds,
+            ...who.phoms,
+            ...(s.meldChoices || []).flat(),
+          ]) {
+            assert(group.filter((id) => takenIds.has(id)).length <= 1);
+          }
           if (s.phase === "SHOWDOWN_MELD")
             assert.equal(who.discardedCards.length, 3);
           if (s.hint.action === "EAT" && s.last.chot)

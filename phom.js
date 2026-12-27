@@ -23,8 +23,8 @@ const phomView = (() => {
             "2–4 người đi ngược chiều kim đồng hồ. Nhà đầu nhận 10 lá và đánh trước, mỗi nhà còn lại nhận 9 lá. Bốc nọc hoặc ăn lá vừa đánh để tạo phỏm.",
           ),
           t(
-            "Meld 3 or 4 of one rank or a suited run of 3 or more. A–2–3 and Q–K–A are valid, K–A–2 is not. Taken cards must stay in separate, non-overlapping melds.",
-            "Phỏm gồm 3–4 lá cùng số, hoặc ít nhất 3 lá liên tiếp cùng chất. Có A–2–3 và Q–K–A, không có K–A–2. Mỗi lá ăn phải luôn nằm trong phỏm, mỗi lá chỉ thuộc một phỏm.",
+            "Meld 3 or 4 of one rank or a suited run of 3 or more. A–2–3 and Q–K–A are valid, K–A–2 is not. Each meld may contain at most one taken card. A six-card run with two taken cards must split into two triples with one taken card each.",
+            "Phỏm gồm 3–4 lá cùng số, hoặc ít nhất 3 lá liên tiếp cùng chất. Có A–2–3 và Q–K–A, không có K–A–2. Mỗi phỏm chỉ được có tối đa 1 lá ăn. Dây 6 lá có 2 lá ăn phải tách được thành 2 phỏm 3 lá, mỗi phỏm có 1 lá ăn. Mỗi lá chỉ thuộc một phỏm.",
           ),
           t(
             "Take a discard for 1×, 2×, then 3×. A final discard costs 4×. Taking rotates discard piles one seat. Before your fourth visible discard, select melds or use Auto, then send cards. If a rotation leaves three discards after you have laid your melds, play again on your turn. Taken cards keep their blue border in the meld. Unless someone wins by Ù, score once every seat shows four discards.",

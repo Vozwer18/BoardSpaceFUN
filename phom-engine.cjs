@@ -9,6 +9,7 @@ const {
   checkU,
   isUKhan,
   canEat,
+  pendingEaten,
   rankPlayers,
   sendCardsToPrevPhoms,
 } = require("./phom-rules.cjs");
@@ -148,10 +149,9 @@ function createPhom(
       // Only the owner receives this suggestion, including between turns.
       sortMelds:
         !reveal && viewer
-          ? findBestPhoms(
-              viewer.hand,
-              viewer.eatenCards.filter((c) => viewer.hand.includes(c)),
-            )?.phoms.map((group) => ids(ordered(group)))
+          ? findBestPhoms(viewer.hand, pendingEaten(viewer))?.phoms.map(
+              (group) => ids(ordered(group)),
+            )
           : undefined,
       players: players.map((p) => ({
         i: p.i,
@@ -260,7 +260,7 @@ function createPhom(
   }
   function afterPickup(p) {
     // A taken final discard can give an already laid player another turn.
-    const required = p.eatenCards.filter((c) => p.hand.includes(c));
+    const required = pendingEaten(p);
     const plans = combinations(p.hand, required);
     const win = checkU(p.hand, required, plans);
     if (win) {
@@ -291,20 +291,21 @@ function createPhom(
         )
           best = { plan, score: sent.score };
       }
-      // A manual lay may use a subset, provided all other taken cards
-      // can still be covered without reusing a card in this subset.
-      meldChoices = combinations(p.hand)
-        .filter((option) => {
-          if (!option.phoms.length) return false;
-          const stillRequired = required.filter((c) =>
-            option.remainingCards.includes(c),
-          );
-          return (
-            !stillRequired.length ||
-            !!findBestPhoms(option.remainingCards, stillRequired)
-          );
-        })
-        .map((option) => option.phoms.map(ids));
+      // Offer only subsets of legal layouts. This also ensures that a
+      // staged lay leaves a separate meld available for each taken card.
+      const choices = new Map();
+      for (const { phoms } of plans) {
+        for (let mask = 1; mask < 1 << phoms.length; mask++) {
+          const groups = phoms.filter((_, i) => mask & (1 << i)).map(ids);
+          // A manual selection is a flat set of card IDs, not a grouping.
+          const key = groups
+            .flat()
+            .sort((a, b) => a - b)
+            .join(",");
+          if (!choices.has(key)) choices.set(key, groups);
+        }
+      }
+      meldChoices = [...choices.values()];
       return schedule(
         "SHOWDOWN_MELD",
         ["MELD"],

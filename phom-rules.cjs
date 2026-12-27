@@ -42,7 +42,14 @@ function combinations(hand, eatenCards = []) {
   const mask = (cards) => cards.reduce((n, c) => n | index.get(c.id), 0);
   const required = mask(eatenCards),
     candidates = new Map();
-  const add = (cards) => candidates.set(mask(cards), cards);
+  const add = (cards) => {
+    const bits = mask(cards);
+    const taken = bits & required;
+    // More than one set bit means two taken cards in this single meld.
+    // Longer runs may still qualify as separate, disjoint sub-runs.
+    if (taken & (taken - 1)) return;
+    candidates.set(bits, cards);
+  };
   for (const rank of new Set(hand.map((c) => c.rank))) {
     const set = hand.filter((c) => c.rank === rank);
     if (set.length >= 3) add(set);
@@ -93,12 +100,18 @@ function checkU(hand, eatenCards = [], plans = combinations(hand, eatenCards)) {
     reason: hand.length === 10 && !plan.remainingCards.length ? "tron" : "u",
   };
 }
+// Taken cards already laid stay in the history for settlement, not in the hand.
+function pendingEaten(player) {
+  return player.eatenCards.filter(
+    (c) => !player.phoms?.some((group) => group.some((x) => x.id === c.id)),
+  );
+}
 function canEat(player, last) {
   if (!last || last.sourcePlayerId === player.i) return false;
-  const required = player.eatenCards.filter(
-    (c) => !player.phoms?.some((group) => group.includes(c)),
+  return !!findBestPhoms(
+    [...player.hand, last],
+    [...pendingEaten(player), last],
   );
-  return !!findBestPhoms([...player.hand, last], [...required, last]);
 }
 // Explore different targets and send orders. A sent card can unlock the next
 // one, e.g. 7 then 8 on a 4-5-6 run. Keep the highest discard for last.
@@ -160,6 +173,7 @@ module.exports = {
   findBestPhoms,
   checkU,
   canEat,
+  pendingEaten,
   sendCardsToPrevPhoms,
   rankPlayers,
 };
