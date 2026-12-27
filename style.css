@@ -884,3 +884,174 @@ button.boardExit i {
     min-height: 32px;
   }
 }
+
+/* Friend list and private conversations in the lobby */
+.social .friendContact,
+.friendRow .friendContact {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+  margin: 0;
+  padding: 0.55em 0.25em;
+  border: 0;
+  background: transparent;
+  border-radius: 0.65em;
+  text-align: left;
+  font-size: 0.93em;
+  min-width: 0;
+  width: 100%;
+}
+.friendRow .friendContact {
+  flex: 1;
+}
+.friendContact:hover {
+  background: #edf2d9;
+}
+.friendContact > span:nth-child(2),
+.privateHeading > div {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.friendContact small,
+.privateHeading small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #56704c;
+  font-weight: 700;
+  font-size: 0.85em;
+  margin-top: 0.16em;
+}
+.friendContact i {
+  flex: none;
+  color: #608146;
+  margin-right: 0.25em;
+}
+.chatDot,
+#chatBadge:not(:empty) {
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  background: #c7352c;
+  color: white;
+  border-radius: 2em;
+  margin: 0 0.38em;
+  width: 0.7em;
+  height: 0.7em;
+}
+#chatBadge:not(:empty) {
+  min-width: 1.6em;
+  height: 1.6em;
+  font-size: 0.85em;
+}
+dialog.privateChat[open] {
+  padding: 0;
+  width: min(94vw, 27rem);
+  height: min(88dvh, 34rem);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  text-align: left;
+}
+.privateHeading,
+.privateChat form {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  padding: 0.85em 1em;
+}
+.privateHeading {
+  background: #124d2a;
+  color: #fffdf2;
+  font-size: 1.07em;
+  font-weight: 950;
+}
+.privateHeading small {
+  color: #dbe8bd;
+  font-size: 0.78em;
+}
+.privateHeading button {
+  font-size: 1.65em;
+  background: transparent;
+  padding: 0 0.22em;
+  border: none;
+}
+.privatePolicy {
+  padding: 0.7em;
+  text-align: center;
+  background: #e9efd6;
+  color: #405f3d;
+  font-size: 0.81em;
+}
+.privateScroll {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  padding: 1em;
+}
+.privateScroll p {
+  color: #537640;
+  text-align: center;
+  overflow-wrap: anywhere;
+  margin: 18% auto 0;
+}
+.privateScroll p i {
+  display: block;
+  margin: 0 auto 0.3em;
+  font-size: 2.5em;
+}
+.privateScroll .earlier {
+  margin: 0 auto 1em;
+  font-size: 0.8em;
+}
+.privateScroll .earlier:not([hidden]) {
+  display: block;
+}
+.privateChat [role="log"] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7em;
+}
+.privateChat [role="log"] > div {
+  background: white;
+  color: #173d28;
+  box-shadow: 0 1px 4px #203a1922;
+  align-self: flex-start;
+  border-radius: 1em 1em 1em 0.2em;
+  padding: 0.65em 0.92em 0.42em;
+  max-width: 82%;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.privateChat [role="log"] .mine {
+  background: #d5edbc;
+  align-self: flex-end;
+  border-radius: 1em 1em 0.2em 1em;
+}
+.privateChat time {
+  display: block;
+  text-align: right;
+  font-size: 0.68em;
+  margin-top: 0.4em;
+  color: #496648;
+}
+.privateChat [role="status"]:not(:empty) {
+  color: #a32324;
+  font-size: 0.85em;
+  padding: 0.5em 1em;
+}
+.privateChat form {
+  border-top: 1px solid #e1dec8;
+}
+.privateChat input {
+  font-size: max(16px, 1em);
+}
+.privateChat button:disabled {
+  opacity: 0.55;
+}

@@ -1,3 +1,4 @@
+const { messaging, friendsWithMessages } = require("./messages.cjs");
 const { recordPhom } = require("./phom-store.cjs");
 const { changeCoins, settlePlayers } = require("./wallet.cjs");
 const {
@@ -8,6 +9,7 @@ const {
 } = require("./session.cjs");
 function community(pool, transaction) {
   const invites = new Map();
+  const thread = messaging(pool, transaction);
   async function identity(req) {
     const token = sessionToken(req);
     if (!pool || !token) return null;
@@ -46,13 +48,11 @@ function community(pool, transaction) {
       if (v.expires < Date.now() || !invitable(v.sender, v.code))
         invites.delete(key);
     if (route === "social") {
-      const [friends] = await pool.execute(
-        "SELECT a.username,a.avatar,p.display_name name,f.accepted,f.requester=? outgoing FROM friendships f JOIN accounts a ON a.player_id=IF(f.lo=?,f.hi,f.lo) JOIN players p USING(player_id) WHERE f.lo=? OR f.hi=? ORDER BY f.accepted, a.username",
-        [id, id, id, id],
-      );
+      const friends = await friendsWithMessages(pool, id);
       return reply(200, {
+        now: Date.now(),
         balance: Number(me.balance),
-        friends: friends.map((f) => ({ ...f, outgoing: Number(f.outgoing) })),
+        friends,
         invites: [...invites.values()]
           .filter((v) => v.recipient === id)
           .map(({ username, code, game, stake, count }) => ({
@@ -123,6 +123,8 @@ function community(pool, transaction) {
     if (!other || other.id === id) return reply(400, { error: "username" });
     const pair =
       BigInt(id) < BigInt(other.id) ? [id, other.id] : [other.id, id];
+    if (route === "messages" || route === "message")
+      return thread(pair, id, route, data, reply);
     if (route === "invite") {
       const settings = invitable(id, data.code);
       const [[ok]] = await pool.execute(

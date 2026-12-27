@@ -18,6 +18,10 @@ Mở [localhost:3000](http://localhost:3000). Biến môi trường `PORT` thay 
 
 ## Trò chuyện và thưởng đăng nhập
 
+Ở sảnh, đăng nhập rồi bấm ảnh đại diện hoặc tên một người đã kết bạn để nhắn riêng. Mục **Trò chuyện** hiển thị tin gần nhất và dấu báo chưa đọc. Mỗi tin được giữ 72 giờ kể từ lúc gửi. Hủy kết bạn sẽ xóa cuộc trò chuyện của cả hai người.
+
+Nếu đã có cơ sở dữ liệu, chạy [007_private_messages.sql](database/007_private_messages.sql) trong MySQL Workbench trước khi cập nhật máy chủ. Xem [cách dọn tin khi Render ngủ](database/README.md#tin-nhắn-riêng).
+
 Trong cả ba game, bấm bong bóng để gửi tối đa 100 ký tự hoặc mặt cười để gửi sticker riêng cho game. Tin nhắn chỉ hiện tạm thời trong bàn.
 
 Chạy [005_daily_login.sql](database/005_daily_login.sql) một lần trên cơ sở dữ liệu hiện có trước khi triển khai. Mỗi tài khoản được cộng 5.000 xu khi đăng nhập bằng mật khẩu lần đầu trong ngày theo giờ Việt Nam. Khoản này tách riêng với số dư khởi tạo 5.000 xu. Khách và phiên tự khôi phục không được thưởng.

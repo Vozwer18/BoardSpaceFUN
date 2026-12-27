@@ -2,11 +2,50 @@ const coinAmount = (n) => Number(n).toLocaleString(vi ? "vi-VN" : "en-US");
 const social = (() => {
   let state = null,
     poll,
+    previewTimer,
     epoch = 0;
   const hidden = new Set();
   const label = () => t("Friends", "Bạn bè");
   function wallet() {
     return `<h2 class="coinLine"><span class="coin">★</span>${account ? "<span data-wallet>" + (state ? coinAmount(state.balance) : "…") + "</span> " + t("coins", "xu") : t("5,000 coins", "5.000 xu")}</h2>${account ? "" : "<p>" + t("Daily sign-in bonus.", "Thưởng đăng nhập mỗi ngày.") + "</p>"}${btn(t("Redeem code", "Nhập giftcode"), account ? "social.gift()" : "login()", "green")}`;
+  }
+  function unread() {
+    const count = state?.friends.filter((f) => f.unread).length;
+    return `<span id="chatBadge" aria-label="${t("New chats", "Trò chuyện mới")}">${count || ""}</span>`;
+  }
+  function contact(f, preview = false) {
+    const label = t("Message", "Nhắn tin") + " @" + f.username;
+    const detail = preview
+      ? (f.mine ? t("You: ", "Bạn: ") : "") + f.preview
+      : "@" + f.username;
+    return `<button class="friendContact" title="${label}" aria-label="${label}"
+      onclick="social.chat('${f.username}')">${face(f.avatar)}
+      <span>${clean(f.name)}<small>${clean(detail)}</small></span>
+      ${f.unread ? '<span class="chatDot" role="img" aria-label="' + t("Unread", "Chưa đọc") + '"></span>' : preview ? "" : icon("messages-square")}</button>`;
+  }
+  function inbox() {
+    const chats = (state?.friends || [])
+      .filter((f) => f.accepted && f.preview)
+      .sort((a, b) => b.sentAt - a.sentAt);
+    if (chats.length) return chats.map((f) => contact(f, true)).join("");
+    return (
+      '<div class="illustration bubbles">' +
+      icon("messages-square") +
+      "</div>" +
+      (account
+        ? t(
+            "Tap a friend’s avatar to chat.",
+            "Chọn ảnh đại diện của bạn bè để nhắn tin.",
+          )
+        : t(
+            "Your private chats<br> appear here.",
+            "Tin nhắn riêng sẽ<br> hiển thị ở đây.",
+          ))
+    );
+  }
+  function chat(username) {
+    const f = state?.friends.find((f) => f.accepted && f.username === username);
+    if (f && main.classList.contains("hub")) friendChat.open(f);
   }
   function rows() {
     return (
@@ -15,7 +54,11 @@ const social = (() => {
           const handle = "'" + f.username + "'";
           const action = (type, label, cls = "") =>
             btn(label, "social.act('" + type + "'," + handle + ")", cls);
-          return `<div class="friendRow">${face(f.avatar)}<div>${clean(f.name)}<small>@${f.username}</small></div>${f.accepted ? (online.code ? action("invite", t("Invite", "Mời ngay"), "green") : action("remove", t("Unfriend", "Hủy kết bạn"))) : f.outgoing ? action("remove", t("Cancel request", "Hủy yêu cầu")) : action("accept", t("Accept", "Đồng ý"), "green") + action("remove", "×")}</div>`;
+          const profile =
+            f.accepted && main.classList.contains("hub")
+              ? contact(f)
+              : `${face(f.avatar)}<div>${clean(f.name)}<small>@${f.username}</small></div>`;
+          return `<div class="friendRow">${profile}${f.accepted ? (online.code ? action("invite", t("Invite", "Mời ngay"), "green") : action("remove", t("Unfriend", "Hủy kết bạn"))) : f.outgoing ? action("remove", t("Cancel request", "Hủy yêu cầu")) : action("accept", t("Accept", "Đồng ý"), "green") + action("remove", "×")}</div>`;
         })
         .join("") ||
       "<p>" +
@@ -42,16 +85,7 @@ const social = (() => {
     return (
       (state?.friends || [])
         .filter((f) => f.accepted)
-        .map(
-          (f) =>
-            '<div class="friendRow">' +
-            face(f.avatar) +
-            "<div>" +
-            clean(f.name) +
-            "<small>@" +
-            f.username +
-            "</small></div></div>",
-        )
+        .map((f) => contact(f))
         .join("") +
       btn(
         t("Manage friends", "Thêm bạn") + "<span data-requests></span>",
@@ -61,6 +95,8 @@ const social = (() => {
     );
   }
   function paint() {
+    if ($("#chatPanel")) $("#chatPanel").innerHTML = inbox();
+    if ($("#chatBadge")) $("#chatBadge").outerHTML = unread();
     if ($("#friendPanel")) $("#friendPanel").innerHTML = panel();
     if ($("#friendRows")) $("#friendRows").innerHTML = rows();
     const n = state?.friends.filter((f) => !f.accepted && !f.outgoing).length;
@@ -102,6 +138,21 @@ const social = (() => {
     paint();
     if (yes) online.enter(code);
   }
+  function expirePreviews() {
+    clearTimeout(previewTimer);
+    let next = Infinity;
+    for (const f of state.friends) {
+      if (!f.preview) continue;
+      const left = f.sentAt + friendChat.lifetime - Date.now() - state.offset;
+      if (left <= 0) {
+        f.preview = null;
+        f.unread = false;
+      } else next = Math.min(next, left);
+    }
+    if (Number.isFinite(next))
+      previewTimer = setTimeout(expirePreviews, next + 1);
+    paint();
+  }
   async function refresh() {
     if (!account) return;
     const version = ++epoch;
@@ -109,7 +160,8 @@ const social = (() => {
       const data = await accountRequest("social");
       if (version === epoch) {
         state = data;
-        paint();
+        state.offset = data.now - Date.now();
+        expirePreviews();
       }
     } catch (e) {
       if (version === epoch && e.message === "expired") {
@@ -119,8 +171,10 @@ const social = (() => {
   }
   function reset() {
     epoch++;
+    friendChat.close();
     state = null;
     hidden.clear();
+    clearTimeout(previewTimer);
     clearInterval(poll);
     $("#quickInvite")?.remove();
     if (account) {
@@ -212,6 +266,9 @@ const social = (() => {
     refresh,
     reset,
     panel,
+    inbox,
+    unread,
+    chat,
     wallet,
     act,
     open,

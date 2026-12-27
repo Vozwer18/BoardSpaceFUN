@@ -67,6 +67,7 @@ function createAccounts(url) {
     pool,
     transaction,
   );
+  const cleanup = require("./messages.cjs").scheduleCleanup(pool);
   const attempts = new Map();
   let resetAt = 0,
     deriving = 0;
@@ -140,6 +141,8 @@ function createAccounts(url) {
           "profile",
           "gift",
           "friend",
+          "message",
+          "messages",
           "invite",
         ].includes(route)
       )
@@ -164,7 +167,11 @@ function createAccounts(url) {
       }
       // Only deliberate input extends a session. Read-only requests, including
       // social polling and reconnects, never slide the deadline.
-      if (["activity", "profile", "friend", "invite", "gift"].includes(route)) {
+      if (
+        ["activity", "profile", "friend", "invite", "gift", "message"].includes(
+          route,
+        )
+      ) {
         if (!token) return reply(401, { error: "expired" });
         const [updated] = await pool.execute(
           `UPDATE account_sessions s SET expires_at=NOW()+INTERVAL ${idleSeconds} SECOND WHERE ${validSession}`,
@@ -175,8 +182,8 @@ function createAccounts(url) {
         games?.activity(key);
         if (route === "activity") return reply(200, null);
       }
-      if (["gift", "friend", "invite"].includes(route)) {
-        if (route !== "gift" && limited(req))
+      if (["gift", "friend", "invite", "message", "messages"].includes(route)) {
+        if (["friend", "invite"].includes(route) && limited(req))
           return reply(429, { error: "busy" });
         return await service(req, route, data, reply, invitable);
       }
@@ -305,6 +312,14 @@ function createAccounts(url) {
       return reply(503, { error: "unavailable" });
     }
   }
-  return { request, identity, settle, close: () => pool?.end() };
+  return {
+    request,
+    identity,
+    settle,
+    close: () => {
+      clearInterval(cleanup);
+      return pool?.end();
+    },
+  };
 }
 module.exports = { createAccounts, mysqlOptions };

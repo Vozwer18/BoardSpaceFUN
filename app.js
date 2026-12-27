@@ -247,7 +247,7 @@ function home() {
     btn(
       icon("users-round") +
         t("Friends", "Bạn bè") +
-        "<span data-requests></span>",
+        "<span data-requests></span>" + social.unread(),
       "social.open()",
       "soft",
     ) +
@@ -263,13 +263,9 @@ function home() {
     "<hr><h2>" +
     icon("messages-square") +
     t("Chat", "Trò chuyện") +
-    '</h2><div class="illustration bubbles">' +
-    icon("messages-square") +
+    '</h2><div id="chatPanel">' +
+    social.inbox() +
     "</div>" +
-    t(
-      "Your private chats<br> appear here.",
-      "Tin nhắn riêng sẽ<br> hiển thị ở đây.",
-    ) +
     '</aside><footer class="lobbyContact">' +
     t(
       "For contributions and feedback, contact us via",

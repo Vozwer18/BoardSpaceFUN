@@ -24,13 +24,30 @@ async function setup() {
         "004_phom.sql",
         "005_daily_login.sql",
         "006_magic_prices.sql",
+        "007_private_messages.sql",
       ]) {
         await db.query(
           await readFile(path.join(__dirname, "database", file), "utf8"),
         );
         console.log("Applied", file);
       }
+      // Render Free can sleep. Let MySQL keep purging if the host allows events.
+      const [[scheduler]] = await db.query("SELECT @@event_scheduler AS enabled");
+      if (scheduler.enabled === "ON") {
+        try {
+          await db.query(
+            await readFile(
+              path.join(__dirname, "database", "private_message_cleanup.sql"),
+              "utf8",
+            ),
+          );
+        } catch (error) {
+          if (![1044, 1142, 1227].includes(error.errno)) throw error;
+          console.warn("EVENT privilege unavailable. Using app cleanup.");
+        }
+      }
     }
+    await db.query("SELECT message_id FROM boardspace.private_messages LIMIT 0");
     await db.query("SELECT balance FROM boardspace.wallets LIMIT 0");
     await db.query("SELECT reward_day FROM boardspace.daily_login_rewards LIMIT 0");
     await db.query("SELECT expires_utc FROM boardspace.gift_codes LIMIT 0");
